@@ -35,15 +35,14 @@ Vérifiez l'installation :
 dotnet --list-sdks
 ```
 
-### Dépendance `N0.IrohNet` (NuGet)
-Le projet référence directement le package NuGet [`N0.IrohNet` (`0.101.13`)](https://www.nuget.org/packages/N0.IrohNet).
-- Lors de `dotnet restore` / `dotnet build`, NuGet télécharge automatiquement la bibliothèque native Iroh précompilée adaptée à votre système (`iroh_bindgen.dll` sous Windows, `libiroh_bindgen.so` sous Linux `x64`/`arm64`, `libiroh_bindgen.dylib` sous macOS).
+### Dépendance `N0.IrohNet` 
+Inclu dans le projet.
 
 ---
 
 ## 3. Structure du dépôt (`Whispernet.slnx`)
 
-La solution suit une architecture en couches séparant strictement le protocole P2P, le réseau et les interfaces utilisateur :
+La solution suit une architecture en couches séparant le protocole P2P, le réseau et les interfaces utilisateur :
 
 - [`src/Whispernet.Core/`](src/Whispernet.Core/) — Couche protocole pure **Sans-I/O** (HyParView, Plumtree, PeerCache, CausalDAG, PRoPHET, `GroupGovernanceEngine`, `FriendGraphEngine`), sans aucune dépendance réseau ni UI.
 - [`src/Whispernet.Transport.Iroh/`](src/Whispernet.Transport.Iroh/) — Adaptateur réseau Iroh QUIC (`N0.IrohNet`) qui exécute les actions de `Core` et gère les timers.
