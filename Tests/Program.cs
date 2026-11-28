@@ -467,6 +467,12 @@ public static class Program
             return await InfrastructureTests.RunAllAsync();
         }
 
+        if (args[0].Equals("test-37", StringComparison.OrdinalIgnoreCase))
+        {
+            await InfrastructureTests.TestTwoDaemonsFriendAndGroupSyncAsync();
+            return 0;
+        }
+
         string mode = args[0].ToLowerInvariant();
         if (mode == "host")
         {

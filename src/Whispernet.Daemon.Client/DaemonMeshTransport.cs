@@ -125,8 +125,7 @@ public sealed class DaemonMeshTransport : IMeshTransport
         }
 
         DBusConnection conn = _dbusConn ?? throw new InvalidOperationException("Daemon D-Bus connection is not open.");
-        MessageBuffer msg = BuildDBusCall(conn, "GetStatus", null, static _ => { });
-        return await conn.CallMethodAsync(msg, static (Message reply, object? _) =>
+        return await CallDBusMethodAsync(conn, "GetStatus", null, null, static (Message reply, object? _) =>
         {
             string json = reply.GetBodyReader().ReadString();
             return JsonSerializer.Deserialize<DaemonStatusDto>(json)!;
@@ -150,13 +149,11 @@ public sealed class DaemonMeshTransport : IMeshTransport
         }
 
         DBusConnection conn = _dbusConn ?? throw new InvalidOperationException("Daemon D-Bus connection is not open.");
-        MessageBuffer msg = BuildDBusCall(conn, "RegisterWatchTags", "sas", writer =>
+        IReadOnlyList<byte[]> bundles = await CallDBusMethodAsync(conn, "RegisterWatchTags", "sas", (ref MessageWriter writer) =>
         {
             writer.WriteString(authorId.Value);
             writer.WriteArray(blindTagsHex.ToArray());
-        });
-
-        IReadOnlyList<byte[]> bundles = await conn.CallMethodAsync(msg, static (Message reply, object? _) =>
+        }, static (Message reply, object? _) =>
         {
             Reader reader = reply.GetBodyReader();
             ArrayEnd outer = reader.ReadArrayStart(DBusType.Array);
@@ -191,12 +188,11 @@ public sealed class DaemonMeshTransport : IMeshTransport
         }
 
         DBusConnection conn = _dbusConn ?? throw new InvalidOperationException("Daemon D-Bus connection is not open.");
-        MessageBuffer msg = BuildDBusCall(conn, "SubscribeGroup", "sas", writer =>
+        await CallDBusMethodAsync(conn, "SubscribeGroup", "sas", (ref MessageWriter writer) =>
         {
             writer.WriteString(groupId.Value);
             writer.WriteArray(list.Select(static p => p.Value).ToArray());
-        });
-        await conn.CallMethodAsync(msg).ConfigureAwait(false);
+        }, static (Message reply, object? _) => reply.GetBodyReader().ReadBool()).ConfigureAwait(false);
     }
 
     public bool HasActiveConnection(NodeId target) => false;
@@ -216,13 +212,12 @@ public sealed class DaemonMeshTransport : IMeshTransport
         }
 
         DBusConnection conn = _dbusConn ?? throw new InvalidOperationException("Daemon D-Bus connection is not open.");
-        MessageBuffer msg = BuildDBusCall(conn, "ConnectPeer", "ssb", writer =>
+        return await CallDBusMethodAsync(conn, "ConnectPeer", "ssb", (ref MessageWriter writer) =>
         {
             writer.WriteString(target.Value);
             writer.WriteString(cachedTicket ?? string.Empty);
             writer.WriteBool(allowDhtLookup);
-        });
-        return await conn.CallMethodAsync(msg, static (Message reply, object? _) => reply.GetBodyReader().ReadBool()).ConfigureAwait(false);
+        }, static (Message reply, object? _) => reply.GetBodyReader().ReadBool()).ConfigureAwait(false);
     }
 
     public async Task SendUniAsync(
@@ -248,14 +243,13 @@ public sealed class DaemonMeshTransport : IMeshTransport
         }
 
         DBusConnection conn = _dbusConn ?? throw new InvalidOperationException("Daemon D-Bus connection is not open.");
-        MessageBuffer sendMsg = BuildDBusCall(conn, "SendWirePacket", "saysb", writer =>
+        bool ok = await CallDBusMethodAsync(conn, "SendWirePacket", "saysb", (ref MessageWriter writer) =>
         {
             writer.WriteString(target.Value);
             writer.WriteArray(payload);
             writer.WriteString(cachedTicket ?? string.Empty);
             writer.WriteBool(allowDhtLookup);
-        });
-        bool ok = await conn.CallMethodAsync(sendMsg, static (Message reply, object? _) => reply.GetBodyReader().ReadBool()).ConfigureAwait(false);
+        }, static (Message reply, object? _) => reply.GetBodyReader().ReadBool()).ConfigureAwait(false);
         if (!ok)
         {
             throw new InvalidOperationException($"Daemon SendWirePacket to {target} failed.");
@@ -284,17 +278,31 @@ public sealed class DaemonMeshTransport : IMeshTransport
         _onPayloadReceived = onPayloadReceived;
     }
 
-    private static MessageBuffer BuildDBusCall(DBusConnection conn, string member, string? signature, Action<MessageWriter> writeBody)
+    private delegate void MessageBodyWriter(ref MessageWriter writer);
+
+    private static Task<T> CallDBusMethodAsync<T>(
+        DBusConnection conn,
+        string member,
+        string? signature,
+        MessageBodyWriter? writeBody,
+        MessageValueReader<T> reader)
     {
-        using MessageWriter writer = conn.GetMessageWriter();
-        writer.WriteMethodCallHeader(
-            destination: DaemonIpcConstants.DBusServiceName,
-            path: DaemonIpcConstants.DBusObjectPath,
-            @interface: DaemonIpcConstants.DBusInterfaceName,
-            member: member,
-            signature: signature);
-        writeBody(writer);
-        return writer.CreateMessage();
+        MessageWriter writer = conn.GetMessageWriter();
+        try
+        {
+            writer.WriteMethodCallHeader(
+                destination: DaemonIpcConstants.DBusServiceName,
+                path: DaemonIpcConstants.DBusObjectPath,
+                @interface: DaemonIpcConstants.DBusInterfaceName,
+                member: member,
+                signature: signature);
+            writeBody?.Invoke(ref writer);
+            return conn.CallMethodAsync(writer.CreateMessage(), reader);
+        }
+        finally
+        {
+            writer.Dispose();
+        }
     }
 
     private async Task<DaemonIpcEnvelope> SendPipeRequestAsync(DaemonIpcEnvelope req, CancellationToken ct)

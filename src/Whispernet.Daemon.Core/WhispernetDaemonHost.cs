@@ -154,13 +154,21 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
             return true;
         }
 
-        await _transport.SendUniAsync(
-            request.TargetNodeId,
-            request.SerializedPacket,
-            request.CachedTicket,
-            request.AllowDhtLookup,
-            ct).ConfigureAwait(false);
-        return true;
+        try
+        {
+            await _transport.SendUniAsync(
+                request.TargetNodeId,
+                request.SerializedPacket,
+                request.CachedTicket,
+                request.AllowDhtLookup,
+                ct).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LogEmitted?.Invoke($"[whispernetd] SendWirePacket to {request.TargetNodeId} failed: {ex.Message}");
+            return false;
+        }
     }
 
     public Task<bool> ConnectPeerAsync(NodeId targetNodeId, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default)

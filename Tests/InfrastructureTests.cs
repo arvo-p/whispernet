@@ -45,6 +45,7 @@ public static class InfrastructureTests
         await RunTestAsync("3.4 ChatDAG Batched Topological Slice Sync (Stream 0x02, 500/batch)", TestLiveDagTopologicalSliceSyncAsync);
         await RunTestAsync("3.5 1-on-1 Live QUIC ACK + Typing + PRoPHET Blind-Tagged Relay Fallback", TestLiveDirectMessagingAckAndDtnFallbackAsync);
         await RunTestAsync("3.6 WhispernetDaemonHost Unattended Blind DTN Relay & Watch-Tag Claim", TestDaemonUnattendedBlindRelayAsync);
+        await RunTestAsync("3.7 Two WhispernetDaemonHost Instances Live Friend & Group Sync", TestTwoDaemonsFriendAndGroupSyncAsync);
 
         Console.WriteLine("\nTOUS LES TESTS ONT RÉUSSI AVEC SUCCÈS !");
         return 0;
@@ -538,7 +539,7 @@ public static class InfrastructureTests
         {
             if (Directory.Exists(tempRoot))
             {
-                Directory.Delete(tempRoot, recursive: true);
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
     }
@@ -888,7 +889,7 @@ public static class InfrastructureTests
         {
             if (Directory.Exists(tempRoot))
             {
-                Directory.Delete(tempRoot, recursive: true);
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
     }
@@ -979,7 +980,7 @@ public static class InfrastructureTests
         {
             if (Directory.Exists(tempRoot))
             {
-                Directory.Delete(tempRoot, recursive: true);
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
     }
@@ -1065,7 +1066,7 @@ public static class InfrastructureTests
         {
             if (Directory.Exists(tempRoot))
             {
-                Directory.Delete(tempRoot, recursive: true);
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
     }
@@ -1176,7 +1177,7 @@ public static class InfrastructureTests
         {
             if (Directory.Exists(tempRoot))
             {
-                Directory.Delete(tempRoot, recursive: true);
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
     }
@@ -1307,7 +1308,7 @@ public static class InfrastructureTests
         {
             if (Directory.Exists(tempRoot))
             {
-                Directory.Delete(tempRoot, recursive: true);
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
     }
@@ -1370,7 +1371,7 @@ public static class InfrastructureTests
         {
             if (Directory.Exists(tempRoot))
             {
-                Directory.Delete(tempRoot, recursive: true);
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
     }
@@ -1509,7 +1510,7 @@ public static class InfrastructureTests
         {
             if (Directory.Exists(tempRoot))
             {
-                Directory.Delete(tempRoot, recursive: true);
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
     }
@@ -1649,7 +1650,7 @@ public static class InfrastructureTests
         {
             if (Directory.Exists(tempRoot))
             {
-                Directory.Delete(tempRoot, recursive: true);
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
     }
@@ -1719,8 +1720,112 @@ public static class InfrastructureTests
         {
             if (Directory.Exists(tempRoot))
             {
-                Directory.Delete(tempRoot, recursive: true);
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
+    }
+
+    public static async Task TestTwoDaemonsFriendAndGroupSyncAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_two_daemons_{Guid.NewGuid():N}");
+        string dir1 = Path.Combine(tempRoot, "d1");
+        string dir2 = Path.Combine(tempRoot, "d2");
+        Directory.CreateDirectory(dir1);
+        Directory.CreateDirectory(dir2);
+
+        try
+        {
+            await using var host1 = new Whispernet.Daemon.Core.WhispernetDaemonHost(dir1);
+            await using var host2 = new Whispernet.Daemon.Core.WhispernetDaemonHost(dir2);
+            await host1.StartAsync();
+            await host2.StartAsync();
+
+            var tcsReceivedOn1 = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            host1.IncomingPacketAvailable += dto => tcsReceivedOn1.TrySetResult(dto.SerializedPacket);
+
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes("hello-from-daemon-2");
+            bool sent = await host2.SendWirePacketAsync(new Whispernet.Daemon.Contracts.SendWirePacketRequest(
+                host1.SelfId,
+                payload,
+                host1.SelfTicket,
+                AllowDhtLookup: true));
+            Assert(sent, "host2 failed to send wire packet to host1.");
+
+            Task completed = await Task.WhenAny(tcsReceivedOn1.Task, Task.Delay(15000));
+            Assert(completed == tcsReceivedOn1.Task, "host1 did not receive packet from host2 within 15s.");
+            Assert(System.Text.Encoding.UTF8.GetString(await tcsReceivedOn1.Task) == "hello-from-daemon-2", "Payload mismatch.");
+
+            // Also test JoinApprovalRequest over GroupMeshService between host1 and host2
+            var accountService = new AccountService(tempRoot);
+            AccountProfile profBob = await accountService.CreateAccountAsync("Bob", null);
+            AccountProfile profAlice = await accountService.CreateAccountAsync("Alice", null);
+            using AccountSession sessBob = await accountService.UnlockAccountAsync(profBob.AuthorId, null);
+            using AccountSession sessAlice = await accountService.UnlockAccountAsync(profAlice.AuthorId, null);
+            var govService = new GroupGovernanceService(accountService);
+
+            GroupGovernanceState bobGroup = await govService.CreateGroupAsync(sessBob, "DaemonGroup", creatorNodeId: host1.SelfId);
+            string invite = govService.CreateInvitationLink(sessBob, bobGroup, host1.SelfId, preApprove: true);
+            GroupInvitationData parsed = GroupGovernanceService.ParseInvitationLink(invite);
+
+            var tcsJoinOn1 = new TaskCompletionSource<JoinApprovalRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var mesh1 = new GroupMeshService(new DirectDaemonHostTransportAdapter(host1));
+            mesh1.JoinRequestReceived += req => tcsJoinOn1.TrySetResult(req);
+            host1.IncomingPacketAvailable += dto => mesh1.HandleIncomingPayload(dto.SerializedPacket);
+
+            JoinApprovalRequest joinReq = govService.CreateJoinApprovalRequest(sessAlice, parsed.GroupId, host2.SelfId, null, parsed.PreApprovalTicket);
+            var packetBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(GroupWirePacketKind.JoinRequest, JoinRequest: joinReq));
+            bool joinSent = await host2.SendWirePacketAsync(new Whispernet.Daemon.Contracts.SendWirePacketRequest(
+                parsed.BootstrapNodeId,
+                packetBytes,
+                null,
+                AllowDhtLookup: true));
+            Assert(joinSent, "host2 failed to send JoinRequest to host1.");
+
+            Task joinCompleted = await Task.WhenAny(tcsJoinOn1.Task, Task.Delay(15000));
+            Assert(joinCompleted == tcsJoinOn1.Task, "host1 did not receive JoinRequest from host2.");
+
+            // Also verify D-Bus IPC (LinuxDBusServer + DaemonMeshTransport) when a D-Bus session bus is present
+            string? dbusAddr = Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS");
+            if (OperatingSystem.IsLinux() && !string.IsNullOrWhiteSpace(dbusAddr))
+            {
+                await using var dbusServer = new Whispernet.Daemon.Core.LinuxDBusServer(host2, dbusAddr);
+                await dbusServer.StartAsync();
+                using var dbusClient = new Whispernet.Daemon.Client.DaemonMeshTransport(dbusAddr);
+                await dbusClient.ConnectAsync();
+                Assert(dbusClient.SelfId == host2.SelfId, "D-Bus client SelfId mismatch.");
+
+                var tcsDbusJoin = new TaskCompletionSource<JoinApprovalRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var mesh1b = new GroupMeshService(new DirectDaemonHostTransportAdapter(host1));
+                mesh1b.JoinRequestReceived += req => tcsDbusJoin.TrySetResult(req);
+                host1.IncomingPacketAvailable += dto => mesh1b.HandleIncomingPayload(dto.SerializedPacket);
+
+                bool connOk = await dbusClient.ConnectSmartAsync(parsed.BootstrapNodeId, allowDhtLookup: true);
+                Console.WriteLine($"[3.7] ConnectSmartAsync={connOk}");
+                await dbusClient.SendUniAsync(parsed.BootstrapNodeId, packetBytes, allowDhtLookup: true);
+                Task dbusJoinDone = await Task.WhenAny(tcsDbusJoin.Task, Task.Delay(15000));
+                Assert(dbusJoinDone == tcsDbusJoin.Task, "host1 did not receive JoinRequest sent via DaemonMeshTransport over D-Bus.");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private sealed class DirectDaemonHostTransportAdapter : IMeshTransport
+    {
+        private readonly Whispernet.Daemon.Core.WhispernetDaemonHost _host;
+        public DirectDaemonHostTransportAdapter(Whispernet.Daemon.Core.WhispernetDaemonHost host) => _host = host;
+        public NodeId SelfId => _host.SelfId;
+        public string SelfTicket => _host.SelfTicket;
+        public bool HasActiveConnection(NodeId target) => false;
+        public Task<bool> ConnectSmartAsync(NodeId target, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default) => _host.ConnectPeerAsync(target, cachedTicket, allowDhtLookup, ct);
+        public Task SendUniAsync(NodeId target, byte[] payload, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default) => _host.SendWirePacketAsync(new Whispernet.Daemon.Contracts.SendWirePacketRequest(target, payload, cachedTicket, allowDhtLookup), ct);
+        public void CloseConnection(NodeId target) { }
+        public void StartAcceptLoop(Action<byte[]> onPayloadReceived, CancellationToken ct = default) => _host.IncomingPacketAvailable += dto => onPayloadReceived(dto.SerializedPacket);
+        public void Dispose() { }
     }
 }

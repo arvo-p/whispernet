@@ -187,11 +187,11 @@ La solution \texttt{Whispernet.slnx} est découpée en projets C\# distincts (\e
 
 \begin{center}
 \begin{tikzpicture}[
-    node distance=0.8cm and 0.9cm,
+    node distance=0.75cm and 0.9cm,
     mod/.style={draw=PrimaryBlue, thick, rounded corners=4pt, fill=SoftBg, align=center, inner sep=7pt, font=\small},
     ui/.style={mod, draw=AccentTeal, fill=AccentTeal!8, minimum width=3.5cm},
     lib/.style={mod, minimum width=5.2cm},
-    ext/.style={mod, dashed, draw=WarmAmber, fill=WarmAmber!5, minimum width=5.0cm},
+    ext/.style={mod, dashed, draw=WarmAmber, fill=WarmAmber!5, minimum width=5.2cm},
     arr/.style={-{Stealth[length=2.5mm]}, thick, PrimaryBlue}
 ]
     % Couche Hôtes / UI
@@ -201,28 +201,28 @@ La solution \texttt{Whispernet.slnx} est découpée en projets C\# distincts (\e
 
     % Couche App
     \coordinate (midui) at ($(wpf.south)!0.5!(lin.south)$);
-    \node[lib, below=0.8cm of midui] (app) {\textbf{Whispernet.App.Messaging}\\\scriptsize Logique applicative, ECDSA/ECDH, DAG \& DM};
+    \node[lib, minimum width=5.8cm, below=0.75cm of midui] (app) {\textbf{Whispernet.App.Messaging}\\\scriptsize Logique applicative, ECDSA/ECDH, DAG \& DM};
 
     % Couche Démon & IPC
-    \node[lib, below=0.8cm of app, xshift=-3.1cm, fill=AccentTeal!6] (dcli) {\textbf{Whispernet.Daemon.Client}\\\scriptsize D-Bus (Linux) / Named Pipe (Win)};
-    \node[lib, below=0.8cm of app, xshift=3.1cm, fill=PrimaryBlue!6] (dcore) {\textbf{Daemon.Core + Hosts}\\\scriptsize \texttt{systemd} / Windows Service};
+    \node[lib, below=0.75cm of app, xshift=-3.3cm, fill=AccentTeal!6] (dcli) {\textbf{Whispernet.Daemon.Client}\\\scriptsize D-Bus (Linux) / Named Pipe (Win)};
+    \node[lib, below=0.75cm of app, xshift=3.3cm, fill=PrimaryBlue!6] (dcore) {\textbf{Daemon.Core + Hosts}\\\scriptsize \texttt{systemd} / Windows Service};
 
     % Couche Transport
-    \node[lib, below=0.8cm of dcore] (trans) {\textbf{Whispernet.Transport.Iroh}\\\scriptsize Endpoint Iroh QUIC unique \& Timers};
+    \node[lib, below=0.75cm of dcore] (trans) {\textbf{Whispernet.Transport.Iroh}\\\scriptsize Endpoint Iroh QUIC unique \& Timers};
 
-    % Couche Core & NuGet
-    \node[lib, minimum width=5.0cm, below=0.9cm of trans, xshift=-3.6cm, fill=PrimaryBlue!8] (core) {\textbf{Whispernet.Core}\\\scriptsize Protocole pur Sans-I/O + \texttt{IMeshTransport}};
-    \node[ext, minimum width=5.0cm, below=0.9cm of trans, xshift=3.6cm] (iroh) {\textbf{N0.IrohNet (NuGet)}\\\scriptsize Bibliothèque native Iroh (QUIC, Relais, NAT)};
+    % Couche Core & NuGet (alignés sous dcli et trans)
+    \node[lib, below=2.35cm of dcli, fill=PrimaryBlue!8] (core) {\textbf{Whispernet.Core}\\\scriptsize Protocole pur Sans-I/O + \texttt{IMeshTransport}};
+    \node[ext, below=0.75cm of trans] (iroh) {\textbf{N0.IrohNet (NuGet)}\\\scriptsize Bibliothèque native Iroh (QUIC, Relais, NAT)};
 
-    % Flèches de dépendance
+    % Flèches de dépendance (100% orthogonales, sans croisement)
     \draw[arr] (wpf.south) -- (app.north -| wpf.south);
     \draw[arr] (lin.south) -- (app.north -| lin.south);
-    \draw[arr] (app.south) -- (dcli.north);
+    \draw[arr] ([xshift=-1.8cm]app.south) -- ([xshift=-1.8cm]app.south |- dcli.north);
     \draw[arr, dashed] (dcli.east) -- node[above, font=\scriptsize] {IPC} (dcore.west);
     \draw[arr] (dcore.south) -- (trans.north);
     \draw[arr] (meet.south) |- (trans.east);
-    \draw[arr] (trans.south) -- (core.north);
-    \draw[arr] (dcli.south) |- (core.west);
+    \draw[arr] (dcli.south) -- (core.north);
+    \draw[arr] (trans.west) -| ([xshift=1.5cm]core.north);
     \draw[arr, dashed, WarmAmber] (trans.south) -- (iroh.north);
 \end{tikzpicture}
 \end{center}

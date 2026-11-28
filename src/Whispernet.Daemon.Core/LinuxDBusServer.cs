@@ -117,6 +117,8 @@ public sealed class LinuxDBusServer : IAsyncDisposable
                 return;
             }
 
+            try
+            {
             switch (context.Request.MemberAsString)
             {
                 case "GetStatus":
@@ -201,6 +203,11 @@ public sealed class LinuxDBusServer : IAsyncDisposable
                     context.Reply(writer.CreateMessage());
                     break;
                 }
+            }
+            }
+            catch (Exception ex)
+            {
+                context.ReplyError("org.whispernet.Daemon.Error", ex.Message);
             }
         }
     }
