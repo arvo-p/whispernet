@@ -92,10 +92,9 @@ public sealed partial class WhispernetGuiWindow
             .OnTextChanged(txt =>
             {
                 if (_activeTab == GuiChannelTab.DirectMessage &&
-                    _activeDmPeerId is AuthorId dmPeer &&
-                    _dmService is not null)
+                    _activeDmPeerId is AuthorId dmPeer)
                 {
-                    _ = _dmService.SendTypingIndicatorAsync(dmPeer, isTyping: !string.IsNullOrEmpty(txt));
+                    _ = _facade.SendTypingIndicatorAsync(dmPeer, isTyping: !string.IsNullOrEmpty(txt));
                 }
             })
             .Background(ColInputBg)
@@ -501,8 +500,8 @@ public sealed partial class WhispernetGuiWindow
                 return;
             }
 
-            _ = _dmService.SendTypingIndicatorAsync(dmPeer, isTyping: false);
-            DirectMessageRecord rec = await _dmService.SendDirectMessageAsync(dmPeer, text).ConfigureAwait(false);
+            _ = _facade.SendTypingIndicatorAsync(dmPeer, isTyping: false);
+            DirectMessageRecord rec = await _facade.SendDirectMessageAsync(dmPeer, text).ConfigureAwait(false);
             lock (_stateLock)
             {
                 if (!_dmMessages.Any(m => m.MessageUuid == rec.MessageUuid))

@@ -1030,4 +1030,78 @@ Chaque message applicatif est un nœud signé d'un \textbf{graphe acyclique diri
 
 À chaque message reçu, l'historique converge vers le même ordre sur tous les pairs selon 3 critères : \textbf{(1)} ordre causal des \texttt{parents}, \textbf{(2)} \texttt{logical\_clock} croissant, puis \textbf{(3)} \texttt{timestamp\_ms} croissant en cas d'envoi simultané (ex. \textbf{E3} avant \textbf{E2} car $1040 < 1050$ à $\text{clock}=2$).
 
+% =========================================================================
+\section{Protection anti-spam : Hashcash exponentiel à mémoire dure}
+% =========================================================================
+
+Dans un réseau P2P sans serveur central, un pair malveillant pourrait inonder un salon ou envoyer des milliers de demandes d'amis. Pour l'en empêcher sans gêner les utilisateurs normaux, Whispernet utilise une \textbf{preuve de travail (Hashcash)} à \textbf{difficulté exponentielle} et \textbf{à mémoire dure} (\texttt{HashcashRateLimiterEngine}).
+
+\subsection{Comment savoir ce qui est « normal » ? (Quotas gratuits)}
+
+Un utilisateur humain ou une synchronisation normale ont des rythmes prévisibles :
+\begin{itemize}
+    \item \textbf{Usage normal = 0 calcul :} tant qu'un pair reste sous le quota gratuit de sa catégorie (par exemple \textbf{8 messages / 10\,s} ou \textbf{40 lots de synchro DAG / 10\,s}), ses paquets sont acceptés immédiatement sans aucune preuve de travail.
+    \item \textbf{Dépassement = coût exponentiel :} à chaque paquet en trop dans la fenêtre de temps (ou en cas de signature invalide), la difficulté augmente de \textbf{+2 bits}, ce qui multiplie par \textbf{4} le travail demandé à l'émetteur ($2^d$ essais), alors que le destinataire vérifie le résultat en \textbf{1 seule passe}.
+    \item \textbf{Interface utilisateur :} lorsqu'un client doit résoudre un défi Hashcash avant d'envoyer, la façade bloque temporairement la zone de saisie (\texttt{IsComposerBlocked}) jusqu'à la résolution en arrière-plan.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[
+    box/.style={rectangle, draw=PrimaryBlue, thick, fill=SoftBg, rounded corners=4pt, minimum width=3.1cm, minimum height=0.95cm, align=center, font=\scriptsize},
+    okbox/.style={rectangle, draw=AccentTeal, thick, fill=white, rounded corners=4pt, minimum width=2.9cm, minimum height=0.9cm, align=center, font=\scriptsize\bfseries},
+    warnbox/.style={rectangle, draw=WarmAmber, thick, fill=SoftBg, rounded corners=4pt, minimum width=3.2cm, minimum height=0.95cm, align=center, font=\scriptsize},
+    redbox/.style={rectangle, draw=AlertRed, thick, fill=white, rounded corners=4pt, minimum width=3.1cm, minimum height=0.95cm, align=center, font=\scriptsize\bfseries},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, PrimaryBlue}
+]
+    \node[box] (in) at (0,0) {\textbf{Paquet entrant}\\($\le 2\text{ Mio}$ max)};
+    \node[warnbox] (quota) at (4.1,0) {\textbf{Quota normal ?}\\(fenêtre glissante)};
+    \node[okbox] (ok) at (8.5, 0.9) {\color{AccentTeal}Accepté aussitôt\\(0 bit PoW)};
+    \node[redbox] (pow) at (8.5,-0.9) {\color{AlertRed}Défi Hashcash\\$d = d_0 + 2 \times \text{excès}$};
+    \node[box] (ui) at (12.4,-0.9) {\textbf{Côté émetteur :}\\Zone de texte bloquée\\pendant le calcul};
+
+    \draw[arr] (in) -- (quota);
+    \draw[-{Stealth[length=2.1mm]}, thick, AccentTeal] (quota) -- node[above left, font=\tiny] {Oui} (ok);
+    \draw[-{Stealth[length=2.1mm]}, thick, AlertRed] (quota) -- node[below left, font=\tiny] {Excès} (pow);
+    \draw[arr] (pow) -- (ui);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Pourquoi « à mémoire dure » ? (Équité contre CORDIC / ASIC)}
+
+Un Hashcash classique basé uniquement sur SHA-256 peut être accéléré massivement par des puces spécialisées (ASIC, GPU ou architectures matérielles à décalage-addition de type \textbf{CORDIC}). Pour garder une équité entre un ordinateur/téléphone classique et du matériel spécialisé, chaque essai utilise un \textbf{tampon mémoire de 8\,Kio} (256 blocs de 32 octets) :
+
+\begin{center}
+\begin{tikzpicture}[
+    blk/.style={rectangle, draw=PrimaryBlue, fill=SoftBg, rounded corners=4pt, minimum width=1.6cm, minimum height=0.8cm, align=center, font=\scriptsize},
+    mhstep/.style={rectangle, draw=AccentTeal, thick, fill=white, rounded corners=4pt, minimum width=2.8cm, minimum height=0.85cm, align=center, font=\scriptsize},
+    arr/.style={-{Stealth[length=2mm]}, thick, PrimaryBlue}
+]
+    \node[mhstep] (seed) at (0,0) {\textbf{1. Graine}\\$\text{SHA-256}(\text{ctx} \| \text{nonce})$};
+    \node[mhstep] (fill) at (4.1,0) {\textbf{2. Remplissage}\\256 blocs ($8\text{ Kio}$)};
+    \node[mhstep] (mix) at (8.3,0) {\textbf{3. Sauts en RAM}\\$\text{idx} = \text{acc} \bmod 256$};
+    \node[blk] (z) at (12.0,0) {\textbf{4. Zéros}\\$\ge d$ bits ?};
+
+    \draw[arr] (seed) -- (fill);
+    \draw[arr] (fill) -- (mix);
+    \draw[arr] (mix) -- (z);
+\end{tikzpicture}
+\end{center}
+
+\noindent Parce que l'index lu à l'étape 3 dépend du résultat précédent, un circuit purement arithmétique (sans mémoire rapide par unité de calcul) ne peut pas dérouler le calcul en pipeline. Un processeur normal, lui, vérifie un tampon gagnant en \textbf{moins d'une milliseconde}.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Classe de trafic} & \textbf{Paquets concernés} & \textbf{Quota gratuit} & \textbf{Base PoW} & \textbf{Pas / Plafond} \\
+\midrule
+\texttt{HumanMessage} & Chat de groupe, DM 1-on-1 & 8 / 10\,s & 4 bits & +2 bits / max 24 \\
+\texttt{EphemeralControl} & Indicateur de frappe, ACK & 6 / 10\,s & Rejet direct & — \\
+\texttt{BulkSync} & \texttt{DagSyncBatch}, \texttt{RosterSync} & 40 / 10\,s & 4 bits & +2 bits / max 20 \\
+\texttt{UnsolicitedRequest} & \texttt{FriendRequest}, \texttt{JoinRequest} & 2 / 60\,s & 6 bits & +2 bits / max 24 \\
+\texttt{DtnRelay} & \texttt{DtnBundle}, \texttt{DtnTagQuery} & 15 / 10\,s & 6 bits & +2 bits / max 24 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
 \end{document}

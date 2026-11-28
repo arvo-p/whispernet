@@ -42,7 +42,8 @@ public enum GroupWirePacketKind
     FriendRequest = 12,
     FriendResponse = 13,
     FriendRemove = 14,
-    OrganicAppPayload = 15
+    OrganicAppPayload = 15,
+    HashcashChallenge = 16
 }
 
 public sealed record OrganicAppPacket(
@@ -86,7 +87,9 @@ public sealed record GroupWirePacket(
     FriendRequestPacket? FriendRequest = null,
     FriendResponsePacket? FriendResponse = null,
     FriendRemovePacket? FriendRemove = null,
-    OrganicAppPacket? OrganicApp = null);
+    OrganicAppPacket? OrganicApp = null,
+    HashcashStamp? Hashcash = null,
+    HashcashChallengePacket? HashcashChallenge = null);
 
 /// <summary>
 /// Service unifié de messagerie de groupe avec topologie adaptative :
@@ -99,12 +102,15 @@ public sealed class GroupMeshService
     public const byte DagSyncStreamId = 0x02;
     public const byte DirectMessageStreamId = 0x03;
     public const byte FriendStreamId = 0x04;
+    public const int MaxWirePayloadBytes = 2 * 1024 * 1024;
     public const string FriendMeshConversationId = "__whispernet_organic_friends__";
 
     private readonly IMeshTransport _transport;
     private readonly IPeerCacheRepository? _peerCache;
     private readonly ConcurrentDictionary<string, NodeState> _conversations = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, GroupGovernanceState> _groupGovernance = new(StringComparer.Ordinal);
+    private readonly HashcashRateLimiterState _rateLimiterState = new();
+    private readonly object _rateLimitLock = new();
 
     public event Action<DirectChatMessage>? MessageReceived;
     public event Action<JoinApprovalRequest>? JoinRequestReceived;
@@ -121,6 +127,8 @@ public sealed class GroupMeshService
     public event Action<FriendResponsePacket>? FriendResponseReceived;
     public event Action<FriendRemovePacket>? FriendRemoveReceived;
     public event Action<OrganicAppPacket>? OrganicAppPacketReceived;
+    public event Action<HashcashChallengePacket>? HashcashChallengeReceived;
+    public event Action<string, string>? SpamViolationDetected;
 
     public GroupMeshService(IMeshTransport transport, IPeerCacheRepository? peerCache = null)
     {
@@ -659,11 +667,59 @@ public sealed class GroupMeshService
         await _transport.SendUniAsync(targetPeer, payload, allowDhtLookup: true, ct: ct).ConfigureAwait(false);
     }
 
+    public PeerRateLimitDecision EvaluateInboundRateLimit(
+        string peerKey,
+        TrafficClass trafficClass,
+        HashcashStamp? stamp,
+        string contextBindingHex)
+    {
+        PeerRateLimitDecision decision;
+        lock (_rateLimitLock)
+        {
+            decision = HashcashRateLimiterEngine.Evaluate(
+                _rateLimiterState,
+                peerKey,
+                trafficClass,
+                stamp,
+                contextBindingHex,
+                DateTimeOffset.UtcNow);
+        }
+
+        if (!decision.Allowed)
+        {
+            SpamViolationDetected?.Invoke(peerKey, decision.Reason ?? "Rate limit exceeded.");
+        }
+        return decision;
+    }
+
+    public void RecordInboundInvalidSignature(string peerKey)
+    {
+        lock (_rateLimitLock)
+        {
+            HashcashRateLimiterEngine.RecordInvalidSignature(_rateLimiterState, peerKey, DateTimeOffset.UtcNow);
+        }
+        SpamViolationDetected?.Invoke(peerKey, "Invalid cryptographic signature penalty applied.");
+    }
+
+    public IReadOnlyDictionary<(string PeerKey, TrafficClass Class), PeerTrafficWindow> GetTrafficSnapshot()
+    {
+        lock (_rateLimitLock)
+        {
+            return new Dictionary<(string PeerKey, TrafficClass Class), PeerTrafficWindow>(_rateLimiterState.Windows);
+        }
+    }
+
     /// <summary>
     /// Traite un payload entrant reçu par la couche transport pour cette messagerie de groupe.
     /// </summary>
     public void HandleIncomingPayload(byte[] payload)
     {
+        if (payload.Length > MaxWirePayloadBytes)
+        {
+            SpamViolationDetected?.Invoke("unknown", $"Dropped oversized wire payload ({payload.Length} bytes > {MaxWirePayloadBytes}).");
+            return;
+        }
+
         GroupWirePacket? packet = null;
         try
         {
@@ -679,10 +735,16 @@ public sealed class GroupMeshService
             switch (packet.Kind)
             {
                 case GroupWirePacketKind.Chat when packet.Chat is not null:
+                    if (packet.Chat.Content.Length > ChatEventService.MaxGroupMessageChars)
+                        return;
+                    if (!EvaluateInboundRateLimit(packet.Chat.SenderId.Value, TrafficClass.HumanMessage, packet.Hashcash, packet.Chat.ConversationId).Allowed)
+                        return;
                     DispatchChatMessage(packet.Chat);
                     return;
 
                 case GroupWirePacketKind.JoinRequest when packet.JoinRequest is not null:
+                    if (!EvaluateInboundRateLimit(packet.JoinRequest.RequesterAuthorId.Value, TrafficClass.UnsolicitedRequest, packet.Hashcash, packet.JoinRequest.GroupId.Value).Allowed)
+                        return;
                     JoinRequestReceived?.Invoke(packet.JoinRequest);
                     return;
 
@@ -732,6 +794,8 @@ public sealed class GroupMeshService
                     return;
 
                 case GroupWirePacketKind.FriendRequest when packet.FriendRequest is not null:
+                    if (!EvaluateInboundRateLimit(packet.FriendRequest.SenderAuthorId.Value, TrafficClass.UnsolicitedRequest, packet.Hashcash, packet.FriendRequest.PacketUuid.ToString("N")).Allowed)
+                        return;
                     FriendRequestReceived?.Invoke(packet.FriendRequest);
                     return;
 
@@ -745,6 +809,10 @@ public sealed class GroupMeshService
 
                 case GroupWirePacketKind.OrganicAppPayload when packet.OrganicApp is not null:
                     OrganicAppPacketReceived?.Invoke(packet.OrganicApp);
+                    return;
+
+                case GroupWirePacketKind.HashcashChallenge when packet.HashcashChallenge is not null:
+                    HashcashChallengeReceived?.Invoke(packet.HashcashChallenge);
                     return;
             }
         }

@@ -1,0 +1,158 @@
+================================================================================
+WHISPERNET GUI <-> NETWORK INTERFACE FUNCTIONS (WhispernetClientFacade)
+================================================================================
+
+File: src/Whispernet.App.Messaging/WhispernetClientFacade.cs
+Helpers: src/Whispernet.App.Messaging/WhispernetNotifications.cs
+
+This facade provides simple, high-level methods for GUI and collaborator
+development without needing to interact directly with Iroh QUIC streams,
+Causal DAGs, CRDTs, DTN blind tags, or SQLite internals.
+
+--------------------------------------------------------------------------------
+1. SETUP & RUNTIME ATTACHMENT
+--------------------------------------------------------------------------------
+- new WhispernetClientFacade(accountService, govService, chatEventService, friendService)
+- AttachRuntime(AccountSession? session, IMeshTransport? transport,
+                GroupMeshService? meshService, DirectMessagingService? dmService)
+    Binds the active unlocked session and network services to the facade.
+- Properties:
+    CurrentSession -> AccountSession?
+    Friends        -> IFriendDirectory (read-only friend list & request queries)
+
+--------------------------------------------------------------------------------
+2. ACCOUNT FUNCTIONS
+--------------------------------------------------------------------------------
+- Task<IReadOnlyList<AccountProfile>> ListAccountsAsync(CancellationToken ct = default)
+    Lists all local accounts on disk.
+
+- Task<AccountProfile> CreateAccountAsync(string username, string? password = null, CancellationToken ct = default)
+    Creates a new ECDSA P-256 identity (optionally password-protected).
+
+- Task<AccountSession> UnlockAccountAsync(AuthorId authorId, string? password = null, CancellationToken ct = default)
+    Unlocks an account, loads its friend graph from vault, and sets CurrentSession.
+
+- void LockAccount()
+    Clears the active session and runtime references.
+
+--------------------------------------------------------------------------------
+3. GROUP & CHANNEL FUNCTIONS
+--------------------------------------------------------------------------------
+- Task<IReadOnlyList<GroupGovernanceState>> LoadSavedGroupsAsync(CancellationToken ct = default)
+    Loads all governed groups persisted in the current session's vault.
+
+- void LeaveGroupFromVault(GroupId groupId)
+    Removes a group from the current session's vault.
+
+- IReadOnlyList<JoinApprovalRequest> GetPendingGroupJoinRequests(GroupId groupId)
+    Returns pending join requests awaiting moderator approval for a group.
+
+- Task<GroupGovernanceState> CreateGroupAsync(string title, string? joinPassword = null,
+                                              IReadOnlyList<string>? initialChannels = null,
+                                              CancellationToken ct = default)
+    Creates a new governed group, signs its manifest, and registers it on the mesh.
+
+- string CreateInviteLink(GroupGovernanceState group, bool preApprove = false,
+                          AuthorId? targetAuthorId = null, TimeSpan? preApprovalTtl = null)
+    Generates a "whispernet://invite/..." link (optionally pre-approved for instant join).
+
+- Task JoinGroupByLinkAsync(string inviteLink, string? joinPassword = null, CancellationToken ct = default)
+    Parses an invite link and sends a JoinApprovalRequest to the bootstrap peer.
+
+- Task<GroupManifest> UpdateGroupConfigAsync(GroupGovernanceState group, string? newTitle = null,
+                                             string? newJoinPassword = null,
+                                             IReadOnlyList<GroupChannel>? newChannels = null,
+                                             CancellationToken ct = default)
+    Signs and publishes an updated GroupManifest (title, password, channels) to the mesh.
+
+- Task<GroupManifest> TerminateGroupAsync(GroupGovernanceState group, CancellationToken ct = default)
+    Permanently terminates a group and broadcasts the termination manifest.
+
+- Task<ChatEvent> SendChannelMessageAsync(GroupGovernanceState group, ChannelId channelId,
+                                          ChatRoomDagState channelDag, string messageText,
+                                          CancellationToken ct = default)
+    Creates a signed Causal DAG ChatEvent and broadcasts it to room peers.
+
+- Task<ModerationAction> ApproveGroupJoinAsync(GroupGovernanceState group, AuthorId requesterId, CancellationToken ct = default)
+    Admits a pending user into the group and syncs the updated roster.
+
+- bool IgnoreGroupJoin(GroupId groupId, AuthorId requesterId)
+    Removes a pending join request from the local moderation queue.
+
+--------------------------------------------------------------------------------
+4. FRIEND & DIRECT MESSAGE FUNCTIONS
+--------------------------------------------------------------------------------
+- string CreateFriendLink()
+    Generates your shareable "whispernet://friend/..." link.
+
+- Task<FriendEntry> SendFriendRequestByLinkAsync(string friendLink, CancellationToken ct = default)
+    Parses a friend link and sends a signed FriendRequestPacket.
+
+- Task<FriendEntry> SendFriendRequestAsync(AuthorId recipientAuthorId, string recipientPublicKeySpkiBase64,
+                                           string recipientDisplayName, NodeId? recipientNodeId = null,
+                                           CancellationToken ct = default)
+    Sends a signed FriendRequestPacket directly (e.g. from a group member profile).
+
+- Task<FriendEntry> AcceptFriendRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+    Accepts an incoming friend request, registers the contact for E2EE DMs, and updates the organic friend mesh.
+
+- Task<FriendEntry> RejectFriendRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+    Rejects an incoming friend request.
+
+- Task RemoveFriendAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+    Removes a friend locally and sends a signed FriendRemovePacket.
+
+- Task SetRestrictDmsToFriendsAsync(bool restrictToFriends, CancellationToken ct = default)
+    Toggles whether 1-on-1 DMs are restricted strictly to accepted friends.
+
+- Task<DirectMessageRecord> SendDirectMessageAsync(AuthorId recipientAuthorId, string content,
+                                                   string? recipientSpkiBase64 = null,
+                                                   NodeId? recipientNodeId = null,
+                                                   CancellationToken ct = default)
+    Sends an E2EE (ECDH P-256 + AES-GCM) 1-on-1 direct message with DTN fallback.
+
+- Task SendTypingIndicatorAsync(AuthorId recipientAuthorId, bool isTyping, CancellationToken ct = default)
+    Sends an ephemeral typing indicator over an active QUIC stream.
+
+--------------------------------------------------------------------------------
+5. NOTIFICATION FUNCTIONS & EVENTS
+--------------------------------------------------------------------------------
+- event Action<WhispernetNotification>? NotificationRaised
+- event Action<string>? StatusChanged
+
+- WhispernetNotification NotifyNewMessage(string senderName, string messagePreview,
+                                          string? groupId = null, string? channelId = null,
+                                          AuthorId? dmPeerId = null)
+    Emits NotificationKind.NewMessage.
+    Note: Use NotificationEvaluator.IsHeadMessageInsertion(...) for group DAG syncs
+    and NotificationEvaluator.IsHeadDirectMessage(...) for DMs so messages inserted
+    in the middle of chat history do NOT trigger notifications.
+
+- WhispernetNotification NotifyFriendRequest(AuthorId senderId, string senderName)
+    Emits NotificationKind.FriendRequest for an incoming friend request.
+
+- WhispernetNotification NotifyGroupJoinRequest(GroupId groupId, string groupTitle,
+                                                AuthorId requesterId, string requesterName)
+    Emits NotificationKind.GroupJoinRequest when a user requests to enter a group.
+
+--------------------------------------------------------------------------------
+6. ANTI-SPAM HASHCASH & COMPOSER BLOCKING FUNCTIONS
+--------------------------------------------------------------------------------
+- bool IsComposerBlocked
+    True while the facade is solving a memory-hard Hashcash PoW challenge.
+
+- int? ActiveHashcashDifficultyBits
+    Current PoW difficulty bits while IsComposerBlocked is true.
+
+- event Action<bool, int?>? ComposerBlockChanged
+    Fires (isBlocked, difficultyBits) so the UI disables/re-enables the chat
+    textarea and send button while solving the Hashcash challenge.
+
+- Task<HashcashStamp> SolveHashcashChallengeAsync(string contextBindingHex, int requiredBits,
+                                                  CancellationToken ct = default)
+    Blocks the composer via ComposerBlockChanged, solves the memory-hard
+    Hashcash PoW on a background thread, and unblocks the composer in finally.
+
+- IReadOnlyDictionary<(string PeerKey, TrafficClass Class), PeerTrafficWindow> GetPeerTrafficStats()
+    Returns per-peer sliding-window counts, EWMA rate, and violation penalties.
+================================================================================

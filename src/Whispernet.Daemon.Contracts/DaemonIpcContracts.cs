@@ -81,12 +81,10 @@ public sealed record DaemonIpcEnvelope(
     DaemonIncomingPacketDto? IncomingPacket = null,
     DaemonPeerSeenDto? PeerSeen = null);
 
-public static class DaemonIpcFraming
-{
+public static class DaemonIpcFraming{
     public const int MaxFrameBytes = 16 * 1024 * 1024;
 
-    public static async Task WriteFrameAsync(Stream stream, DaemonIpcEnvelope envelope, CancellationToken ct)
-    {
+    public static async Task WriteFrameAsync(Stream stream, DaemonIpcEnvelope envelope, CancellationToken ct){
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(envelope);
         byte[] header = new byte[4];
         BinaryPrimitives.WriteInt32BigEndian(header, json.Length);
@@ -95,39 +93,32 @@ public static class DaemonIpcFraming
         await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
-    public static async Task<DaemonIpcEnvelope?> ReadFrameAsync(Stream stream, CancellationToken ct)
-    {
+    public static async Task<DaemonIpcEnvelope?> ReadFrameAsync(Stream stream, CancellationToken ct){
         byte[] header = new byte[4];
         int read = await ReadExactAsync(stream, header, ct).ConfigureAwait(false);
-        if (read == 0)
-        {
+        if (read == 0){
             return null;
         }
 
         int len = BinaryPrimitives.ReadInt32BigEndian(header);
-        if (len <= 0 || len > MaxFrameBytes)
-        {
+        if (len <= 0 || len > MaxFrameBytes){
             throw new InvalidDataException($"Invalid IPC frame length: {len}");
         }
 
         byte[] payload = new byte[len];
         int bodyRead = await ReadExactAsync(stream, payload, ct).ConfigureAwait(false);
-        if (bodyRead < len)
-        {
+        if (bodyRead < len){
             return null;
         }
 
         return JsonSerializer.Deserialize<DaemonIpcEnvelope>(payload);
     }
 
-    private static async Task<int> ReadExactAsync(Stream stream, byte[] buffer, CancellationToken ct)
-    {
+    private static async Task<int> ReadExactAsync(Stream stream, byte[] buffer, CancellationToken ct){
         int total = 0;
-        while (total < buffer.Length)
-        {
+        while (total < buffer.Length){
             int n = await stream.ReadAsync(buffer.AsMemory(total, buffer.Length - total), ct).ConfigureAwait(false);
-            if (n == 0)
-            {
+            if (n == 0){
                 return total;
             }
             total += n;

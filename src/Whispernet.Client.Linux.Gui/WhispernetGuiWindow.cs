@@ -117,6 +117,8 @@ public sealed partial class WhispernetGuiWindow
     private readonly ChatEventService _chatEventService;
     private readonly GroupGovernanceService _govService;
     private readonly FriendService _friendService;
+    private readonly WhispernetClientFacade _facade;
+    private readonly HashSet<AuthorId> _notifiedIncomingFriendIds = new();
     private readonly object _stateLock = new();
 
     private readonly List<GuiChatMessage> _messages = new();
@@ -243,8 +245,32 @@ public sealed partial class WhispernetGuiWindow
         _chatEventService = new ChatEventService(accountService);
         _govService = new GroupGovernanceService(accountService);
         _friendService = new FriendService(accountService);
+        _facade = new WhispernetClientFacade(accountService, _govService, _chatEventService, _friendService);
+        _facade.NotificationRaised += notif =>
+        {
+            AddLog(GuiLogTheme.Group, $"[NOTIFY] {notif.Title}: {notif.Body}");
+            SetStatus($"🔔 {notif.Title} — {notif.Body}");
+        };
+        _facade.ComposerBlockChanged += (blocked, bits) =>
+        {
+            if (blocked && bits is int b)
+            {
+                SetStatus($"⏳ Solving anti-spam Hashcash ({b}-bit memory-hard PoW)...");
+            }
+            _uiDirty = true;
+        };
         _friendService.FriendsChanged += () => _uiDirty = true;
-        _friendService.FriendRequestsChanged += () => _uiDirty = true;
+        _friendService.FriendRequestsChanged += () =>
+        {
+            foreach (FriendEntry req in _friendService.GetIncomingRequests())
+            {
+                if (_notifiedIncomingFriendIds.Add(req.PeerAuthorId))
+                {
+                    _facade.NotifyFriendRequest(req.PeerAuthorId, req.DisplayName);
+                }
+            }
+            _uiDirty = true;
+        };
         _friendService.LogEmitted += msg => AddLog(GuiLogTheme.Group, msg);
         _groupTitles[_activeGroupId] = _activeGroupTitle;
 
@@ -565,16 +591,19 @@ public sealed partial class WhispernetGuiWindow
             _meshToggleBtn?.Content("Start").Background(ColGreen);
         }
 
+        bool canSend = isDaemonConnected && !_facade.IsComposerBlocked;
         if (_chatInputBox is not null)
         {
-            _chatInputBox.IsEnabled = isDaemonConnected;
-            _chatInputBox.Placeholder(isDaemonConnected
-                ? "Message or type /command (/account, /group, /channel, /mod, /mesh)..."
-                : "whispernetd is not running — start the daemon to send messages");
+            _chatInputBox.IsEnabled = canSend;
+            _chatInputBox.Placeholder(_facade.IsComposerBlocked
+                ? $"Solving anti-spam Hashcash ({_facade.ActiveHashcashDifficultyBits ?? 0}-bit PoW)..."
+                : (isDaemonConnected
+                    ? "Message or type /command (/account, /group, /channel, /mod, /mesh, /friend)..."
+                    : "whispernetd is not running — start the daemon to send messages"));
         }
         if (_sendBtn is not null)
         {
-            _sendBtn.IsEnabled = isDaemonConnected;
+            _sendBtn.IsEnabled = canSend;
         }
 
         // Onglets de salons

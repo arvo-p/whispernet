@@ -1,0 +1,415 @@
+using Whispernet.Core;
+
+namespace Whispernet.App.Messaging;
+
+/// <summary>
+/// Developer-friendly high-level facade bridging UI/collaborator code with Whispernet's
+/// low-level cryptography, Causal DAG, CRDT governance, friend mesh, and Iroh QUIC/DTN services.
+/// </summary>
+public sealed class WhispernetClientFacade
+{
+    private readonly IAccountService _accountService;
+    private readonly GroupGovernanceService _govService;
+    private readonly ChatEventService _chatEventService;
+    private readonly FriendService _friendService;
+
+    private AccountSession? _session;
+    private IMeshTransport? _transport;
+    private GroupMeshService? _meshService;
+    private DirectMessagingService? _dmService;
+    private volatile bool _isComposerBlocked;
+    private int? _activeHashcashDifficultyBits;
+
+    public event Action<WhispernetNotification>? NotificationRaised;
+    public event Action<string>? StatusChanged;
+    public event Action<bool, int?>? ComposerBlockChanged;
+
+    public bool IsComposerBlocked => _isComposerBlocked;
+    public int? ActiveHashcashDifficultyBits => _activeHashcashDifficultyBits;
+
+    public WhispernetClientFacade(
+        IAccountService accountService,
+        GroupGovernanceService govService,
+        ChatEventService chatEventService,
+        FriendService friendService)
+    {
+        _accountService = accountService ?? throw new ArgumentNullException(nameof(accountService));
+        _govService = govService ?? throw new ArgumentNullException(nameof(govService));
+        _chatEventService = chatEventService ?? throw new ArgumentNullException(nameof(chatEventService));
+        _friendService = friendService ?? throw new ArgumentNullException(nameof(friendService));
+    }
+
+    public AccountSession? CurrentSession => _session;
+    public IFriendDirectory Friends => _friendService;
+
+    public void AttachRuntime(
+        AccountSession? session,
+        IMeshTransport? transport,
+        GroupMeshService? meshService,
+        DirectMessagingService? dmService)
+    {
+        _session = session;
+        _transport = transport;
+        _meshService = meshService;
+        _dmService = dmService;
+    }
+
+    // =========================================================================
+    // 1. ACCOUNT FUNCTIONS
+    // =========================================================================
+
+    public Task<IReadOnlyList<AccountProfile>> ListAccountsAsync(CancellationToken ct = default)
+        => _accountService.ListAccountsAsync(ct);
+
+    public Task<AccountProfile> CreateAccountAsync(string username, string? password = null, CancellationToken ct = default)
+        => _accountService.CreateAccountAsync(username, password, ct);
+
+    public async Task<AccountSession> UnlockAccountAsync(AuthorId authorId, string? password = null, CancellationToken ct = default)
+    {
+        AccountSession session = await _accountService.UnlockAccountAsync(authorId, password, ct).ConfigureAwait(false);
+        _session = session;
+        await _friendService.LoadFromVaultAsync(session, ct).ConfigureAwait(false);
+        StatusChanged?.Invoke($"Unlocked account '{session.Profile.Username}'.");
+        return session;
+    }
+
+    public void LockAccount()
+    {
+        _session = null;
+        _transport = null;
+        _meshService = null;
+        _dmService = null;
+        StatusChanged?.Invoke("Account locked.");
+    }
+
+    // =========================================================================
+    // 2. GROUP & CHANNEL FUNCTIONS
+    // =========================================================================
+
+    public Task<IReadOnlyList<GroupGovernanceState>> LoadSavedGroupsAsync(CancellationToken ct = default)
+        => _govService.LoadAllGroupsFromVaultAsync(RequireSession(), ct);
+
+    public void LeaveGroupFromVault(GroupId groupId)
+    {
+        if (_session is not null)
+        {
+            _govService.RemoveGroupFromVault(_session, groupId);
+        }
+    }
+
+    public IReadOnlyList<JoinApprovalRequest> GetPendingGroupJoinRequests(GroupId groupId)
+        => _govService.GetPendingJoinRequests(groupId);
+
+    public async Task<GroupGovernanceState> CreateGroupAsync(
+        string title,
+        string? joinPassword = null,
+        IReadOnlyList<string>? initialChannels = null,
+        CancellationToken ct = default)
+    {
+        AccountSession session = RequireSession();
+        IMeshTransport transport = RequireTransport();
+        GroupGovernanceState gov = await _govService.CreateGroupAsync(
+            session,
+            title,
+            joinPassword: joinPassword,
+            creatorNodeId: transport.SelfId,
+            cancellationToken: ct).ConfigureAwait(false);
+        if (initialChannels is not null)
+        {
+            foreach (string ch in initialChannels)
+            {
+                if (!string.IsNullOrWhiteSpace(ch) &&
+                    !ch.Trim().TrimStart('#').Equals(ChannelId.DefaultGeneralName, StringComparison.OrdinalIgnoreCase))
+                {
+                    await _govService.CreateChannelAsync(session, gov, ch, ct).ConfigureAwait(false);
+                }
+            }
+        }
+        _meshService?.RegisterGroup(gov);
+        _dmService?.RegisterContactsFromGroup(gov);
+        StatusChanged?.Invoke($"Created group '{gov.CurrentManifest.Title}'.");
+        return gov;
+    }
+
+    public string CreateInviteLink(
+        GroupGovernanceState group,
+        bool preApprove = false,
+        AuthorId? targetAuthorId = null,
+        TimeSpan? preApprovalTtl = null)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        AccountSession session = RequireSession();
+        IMeshTransport transport = RequireTransport();
+        return _govService.CreateInvitationLink(session, group, transport.SelfId, preApprove, targetAuthorId, preApprovalTtl);
+    }
+
+    public async Task JoinGroupByLinkAsync(string inviteLink, string? joinPassword = null, CancellationToken ct = default)
+    {
+        AccountSession session = RequireSession();
+        IMeshTransport transport = RequireTransport();
+        GroupMeshService mesh = RequireMesh();
+        GroupInvitationData parsed = GroupGovernanceService.ParseInvitationLink(inviteLink);
+        JoinApprovalRequest req = _govService.CreateJoinApprovalRequest(
+            session,
+            parsed.GroupId,
+            transport.SelfId,
+            joinPassword,
+            parsed.PreApprovalTicket);
+        await mesh.SendJoinRequestAsync(parsed.BootstrapNodeId, req, ct).ConfigureAwait(false);
+        StatusChanged?.Invoke($"Sent join request for '{parsed.Title}'.");
+    }
+
+    public async Task<GroupManifest> UpdateGroupConfigAsync(
+        GroupGovernanceState group,
+        string? newTitle = null,
+        string? newJoinPassword = null,
+        IReadOnlyList<GroupChannel>? newChannels = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        AccountSession session = RequireSession();
+        GroupManifest updated = await _govService.UpdateGroupManifestAsync(
+            session,
+            group,
+            newTitle: newTitle,
+            newJoinPassword: newJoinPassword,
+            newChannels: newChannels,
+            cancellationToken: ct).ConfigureAwait(false);
+        if (_meshService is not null)
+        {
+            _meshService.RegisterGroup(group);
+            await _meshService.BroadcastSyncPayloadAsync(group.GroupId, ct).ConfigureAwait(false);
+        }
+        StatusChanged?.Invoke($"Updated config for '{updated.Title}' (v{updated.Version}).");
+        return updated;
+    }
+
+    public async Task<GroupManifest> TerminateGroupAsync(GroupGovernanceState group, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        AccountSession session = RequireSession();
+        GroupManifest terminated = await _govService.TerminateGroupAsync(session, group, ct).ConfigureAwait(false);
+        if (_meshService is not null)
+        {
+            await _meshService.BroadcastSyncPayloadAsync(group.GroupId, ct).ConfigureAwait(false);
+        }
+        StatusChanged?.Invoke($"Terminated group '{terminated.Title}'.");
+        return terminated;
+    }
+
+    public async Task<ChatEvent> SendChannelMessageAsync(
+        GroupGovernanceState group,
+        ChannelId channelId,
+        ChatRoomDagState channelDag,
+        string messageText,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        ArgumentNullException.ThrowIfNull(channelDag);
+        AccountSession session = RequireSession();
+        GroupMeshService mesh = RequireMesh();
+
+        ChatEvent evt = _chatEventService.CreateSignedEvent(
+            session,
+            channelId.ToBytes(),
+            channelDag.HeadIds.Select(Convert.FromHexString).ToList(),
+            channelDag.MaxLogicalClock + 1,
+            (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            messageText,
+            channelId: channelId.ToBytes());
+
+        if (!_chatEventService.TryIngestEvent(channelDag, evt, out string? dagError))
+        {
+            throw new InvalidOperationException($"Failed to append ChatEvent to DAG: {dagError}");
+        }
+
+        await mesh.BroadcastChatEventAsync(group.GroupId, evt, ct).ConfigureAwait(false);
+        return evt;
+    }
+
+    public async Task<ModerationAction> ApproveGroupJoinAsync(GroupGovernanceState group, AuthorId requesterId, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        AccountSession session = RequireSession();
+        ModerationAction action = _govService.AcceptPendingMember(session, group, requesterId);
+        await _govService.SaveGroupToVaultAsync(session, group, cancellationToken: ct).ConfigureAwait(false);
+        if (_meshService is not null)
+        {
+            _meshService.RegisterGroup(group);
+            await _meshService.BroadcastSyncPayloadAsync(group.GroupId, ct).ConfigureAwait(false);
+        }
+        StatusChanged?.Invoke($"Admitted member {requesterId} to '{group.CurrentManifest.Title}'.");
+        return action;
+    }
+
+    public bool IgnoreGroupJoin(GroupId groupId, AuthorId requesterId)
+        => _govService.IgnorePendingMember(groupId, requesterId);
+
+    // =========================================================================
+    // 3. FRIEND & DIRECT MESSAGE FUNCTIONS
+    // =========================================================================
+
+    public string CreateFriendLink()
+    {
+        AccountSession session = RequireSession();
+        IMeshTransport transport = RequireTransport();
+        return _friendService.CreateFriendLink(session, transport.SelfId);
+    }
+
+    public async Task<FriendEntry> SendFriendRequestByLinkAsync(string friendLink, CancellationToken ct = default)
+    {
+        FriendInvitationData data = FriendService.ParseFriendLink(friendLink);
+        return await _friendService.SendFriendRequestAsync(
+            data.AuthorId,
+            data.PublicKeySpkiBase64,
+            data.DisplayName,
+            data.BootstrapNodeId,
+            ct).ConfigureAwait(false);
+    }
+
+    public Task<FriendEntry> SendFriendRequestAsync(
+        AuthorId recipientAuthorId,
+        string recipientPublicKeySpkiBase64,
+        string recipientDisplayName,
+        NodeId? recipientNodeId = null,
+        CancellationToken ct = default)
+        => _friendService.SendFriendRequestAsync(recipientAuthorId, recipientPublicKeySpkiBase64, recipientDisplayName, recipientNodeId, ct);
+
+    public Task<FriendEntry> AcceptFriendRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+        => _friendService.AcceptFriendRequestAsync(peerAuthorId, ct);
+
+    public Task<FriendEntry> RejectFriendRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+        => _friendService.RejectFriendRequestAsync(peerAuthorId, ct);
+
+    public Task RemoveFriendAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+        => _friendService.RemoveFriendAsync(peerAuthorId, ct);
+
+    public Task SetRestrictDmsToFriendsAsync(bool restrictToFriends, CancellationToken ct = default)
+        => _friendService.SetRestrictDmsToFriendsAsync(restrictToFriends, ct);
+
+    public async Task<DirectMessageRecord> SendDirectMessageAsync(
+        AuthorId recipientAuthorId,
+        string content,
+        string? recipientSpkiBase64 = null,
+        NodeId? recipientNodeId = null,
+        CancellationToken ct = default)
+    {
+        DirectMessagingService dm = RequireDm();
+        return await dm.SendDirectMessageAsync(recipientAuthorId, content, recipientSpkiBase64, recipientNodeId, ct).ConfigureAwait(false);
+    }
+
+    public Task SendTypingIndicatorAsync(AuthorId recipientAuthorId, bool isTyping, CancellationToken ct = default)
+        => _dmService is not null
+            ? _dmService.SendTypingIndicatorAsync(recipientAuthorId, isTyping, ct)
+            : Task.CompletedTask;
+
+    // =========================================================================
+    // 4. NOTIFICATION FUNCTIONS
+    // =========================================================================
+
+    public WhispernetNotification NotifyNewMessage(
+        string senderName,
+        string messagePreview,
+        string? groupId = null,
+        string? channelId = null,
+        AuthorId? dmPeerId = null)
+    {
+        string trimmed = messagePreview.Length > 120 ? messagePreview[..117] + "..." : messagePreview;
+        var notif = new WhispernetNotification(
+            Id: Guid.NewGuid(),
+            Kind: NotificationKind.NewMessage,
+            Title: $"New message from {senderName}",
+            Body: trimmed,
+            CreatedAtUtc: DateTimeOffset.UtcNow,
+            GroupId: groupId,
+            ChannelId: channelId,
+            PeerAuthorId: dmPeerId);
+        NotificationRaised?.Invoke(notif);
+        return notif;
+    }
+
+    public WhispernetNotification NotifyFriendRequest(AuthorId senderId, string senderName)
+    {
+        var notif = new WhispernetNotification(
+            Id: Guid.NewGuid(),
+            Kind: NotificationKind.FriendRequest,
+            Title: "Incoming Friend Request",
+            Body: $"{senderName} wants to add you as a friend.",
+            CreatedAtUtc: DateTimeOffset.UtcNow,
+            PeerAuthorId: senderId);
+        NotificationRaised?.Invoke(notif);
+        return notif;
+    }
+
+    public WhispernetNotification NotifyGroupJoinRequest(
+        GroupId groupId,
+        string groupTitle,
+        AuthorId requesterId,
+        string requesterName)
+    {
+        var notif = new WhispernetNotification(
+            Id: Guid.NewGuid(),
+            Kind: NotificationKind.GroupJoinRequest,
+            Title: $"Group Join Request — {groupTitle}",
+            Body: $"{requesterName} requested to join '{groupTitle}'.",
+            CreatedAtUtc: DateTimeOffset.UtcNow,
+            GroupId: groupId.Value,
+            PeerAuthorId: requesterId);
+        NotificationRaised?.Invoke(notif);
+        return notif;
+    }
+
+    // =========================================================================
+    // 5. ANTI-SPAM HASHCASH & COMPOSER BLOCKING FUNCTIONS
+    // =========================================================================
+
+    /// <summary>
+    /// Solves a memory-hard Hashcash challenge on a background thread while notifying the UI
+    /// to block the chat textarea until the PoW is solved.
+    /// </summary>
+    public async Task<HashcashStamp> SolveHashcashChallengeAsync(
+        string contextBindingHex,
+        int requiredBits,
+        CancellationToken ct = default)
+    {
+        if (requiredBits <= 0)
+        {
+            return new HashcashStamp(0, 0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), contextBindingHex);
+        }
+
+        _isComposerBlocked = true;
+        _activeHashcashDifficultyBits = requiredBits;
+        ComposerBlockChanged?.Invoke(true, requiredBits);
+        StatusChanged?.Invoke($"Solving anti-spam Hashcash ({requiredBits}-bit memory-hard PoW)...");
+
+        try
+        {
+            long issuedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            return await Task.Run(
+                () => HashcashRateLimiterEngine.Solve(contextBindingHex, requiredBits, issuedAtMs, ct),
+                ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _isComposerBlocked = false;
+            _activeHashcashDifficultyBits = null;
+            ComposerBlockChanged?.Invoke(false, null);
+        }
+    }
+
+    public IReadOnlyDictionary<(string PeerKey, TrafficClass Class), PeerTrafficWindow> GetPeerTrafficStats()
+        => _meshService?.GetTrafficSnapshot()
+           ?? new Dictionary<(string PeerKey, TrafficClass Class), PeerTrafficWindow>();
+
+    private AccountSession RequireSession()
+        => _session ?? throw new InvalidOperationException("No unlocked account session.");
+
+    private IMeshTransport RequireTransport()
+        => _transport ?? throw new InvalidOperationException("Mesh transport is not running.");
+
+    private GroupMeshService RequireMesh()
+        => _meshService ?? throw new InvalidOperationException("GroupMeshService is not initialized.");
+
+    private DirectMessagingService RequireDm()
+        => _dmService ?? throw new InvalidOperationException("DirectMessagingService is not initialized.");
+}

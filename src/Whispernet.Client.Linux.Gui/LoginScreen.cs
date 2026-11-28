@@ -450,7 +450,7 @@ public sealed partial class WhispernetGuiWindow
 
         try
         {
-            AccountProfile created = await _accountService.CreateAccountAsync(username, pwd).ConfigureAwait(false);
+            AccountProfile created = await _facade.CreateAccountAsync(username, pwd).ConfigureAwait(false);
             await RefreshAccountsListAsync().ConfigureAwait(false);
             _loginBusy = false;
             await UnlockAndEnterWorkspaceAsync(created, pwd).ConfigureAwait(false);
@@ -474,7 +474,7 @@ public sealed partial class WhispernetGuiWindow
 
         try
         {
-            AccountSession session = await _accountService.UnlockAccountAsync(
+            AccountSession session = await _facade.UnlockAccountAsync(
                 profile.AuthorId,
                 profile.IsPasswordProtected ? password : null).ConfigureAwait(false);
 
@@ -485,8 +485,7 @@ public sealed partial class WhispernetGuiWindow
                 _knownAuthorNames[session.Profile.AuthorId] = session.Profile.Username;
             }
 
-            await _friendService.LoadFromVaultAsync(session).ConfigureAwait(false);
-            IReadOnlyList<GroupGovernanceState> savedGroups = await _govService.LoadAllGroupsFromVaultAsync(session).ConfigureAwait(false);
+            IReadOnlyList<GroupGovernanceState> savedGroups = await _facade.LoadSavedGroupsAsync().ConfigureAwait(false);
             foreach (GroupGovernanceState g in savedGroups)
             {
                 RegisterGovernedGroup(g);

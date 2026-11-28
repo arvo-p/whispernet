@@ -26,6 +26,8 @@ public static class InfrastructureTests
         RunTest("1.7 Governance DAG Replay + Demotion Rollback + Log Compaction", TestGovernanceDagReplayAndCompaction);
         RunTest("1.8 PeerActivityTimetable (Weekday vs Weekend) + PRoPHET Top-3 Mutual Relays", TestPeerActivityTimetableAndProphetRelays);
         RunTest("1.9 FriendGraphEngine (Request/Accept/Reject/Remove + Mutual + Security)", TestFriendGraphEngineProtocol);
+        RunTest("1.10 NotificationEvaluator (Head-Only vs Middle-of-History DAG & DM)", TestNotificationHeadVsMiddleHistory);
+        RunTest("1.11 HashcashRateLimiter (Memory-Hard PoW + Exponential Difficulty + InvalidSig)", TestHashcashMemoryHardAndExponentialDifficulty);
 
         // Niveau 2 : Intégration SQLite réelle et Comptes chiffrés (.App)
         await RunTestAsync("2.1 SqlitePeerCacheRepository (CRUD + Ordre + Purge)", TestSqlitePeerCacheRepositoryAsync);
@@ -33,6 +35,8 @@ public static class InfrastructureTests
         await RunTestAsync("2.3 GroupGovernanceService + GroupMeshService (Phase 2)", TestGroupGovernancePhase2Async);
         await RunTestAsync("2.4 ECDH Pair Secret + Blind-Tag HMAC + UUID Deduplication", TestDirectMessageCryptoAndDedupAsync);
         await RunTestAsync("2.5 FriendService (Vault Persistence + Friend Link + DM Policy)", TestFriendServiceVaultAndPolicyAsync);
+        await RunTestAsync("2.6 WhispernetClientFacade (Account, Links & Notifications)", TestFacadeAndLinksNotificationsAsync);
+        await RunTestAsync("2.7 WhispernetClientFacade (Composer Block While Solving Hashcash)", TestFacadeComposerBlockWhileSolvingHashcashAsync);
 
         // Niveau 3 : Réseau réel Iroh QUIC + Mainline DHT (par NodeId seul)
         await RunTestAsync("3.1 Iroh QUIC + Discovery All (GroupMeshService 1-to-1)", TestRealIrohMainlineDhtDirectMessagingAsync);
@@ -1521,5 +1525,202 @@ public static class InfrastructureTests
         public void CloseConnection(NodeId target) { }
         public void StartAcceptLoop(Action<byte[]> onPayloadReceived, CancellationToken ct = default) { }
         public void Dispose() { }
+    }
+
+    private static void TestNotificationHeadVsMiddleHistory()
+    {
+        using var aliceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var bobKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        byte[] aliceSpki = aliceKey.ExportSubjectPublicKeyInfo();
+        byte[] bobSpki = bobKey.ExportSubjectPublicKeyInfo();
+        var aliceId = new AuthorId(Convert.ToHexStringLower(SHA256.HashData(aliceSpki)));
+        var bobId = new AuthorId(Convert.ToHexStringLower(SHA256.HashData(bobSpki)));
+        byte[] roomId = SHA256.HashData(Encoding.UTF8.GetBytes("test-room"));
+
+        ChatEvent MakeEvt(ECDsa key, byte[] spki, ulong clock, byte[][] parents, string text)
+        {
+            byte[] payload = Encoding.UTF8.GetBytes(text);
+            byte[] eventId = CausalDagEngine.ComputeEventId(parents, payload);
+            ulong ts = 1700000000000UL + clock;
+            byte[] signable = ChatEvent.BuildSignableBytes(eventId, roomId, spki, parents, clock, ts, payload);
+            byte[] sig = key.SignData(signable, HashAlgorithmName.SHA256);
+            return new ChatEvent(eventId, roomId, spki, parents, clock, ts, payload, sig);
+        }
+
+        ChatEvent e1 = MakeEvt(bobKey, bobSpki, 1, Array.Empty<byte[]>(), "msg-1");
+        ChatEvent e2 = MakeEvt(bobKey, bobSpki, 2, new[] { e1.EventId }, "msg-2");
+        ChatEvent e3Middle = MakeEvt(bobKey, bobSpki, 3, new[] { e2.EventId }, "msg-3-middle");
+        ChatEvent e5Head = MakeEvt(bobKey, bobSpki, 5, new[] { e2.EventId }, "msg-5-head");
+        ChatEvent e6NewHead = MakeEvt(bobKey, bobSpki, 6, new[] { e5Head.EventId }, "msg-6-new-head");
+        ChatEvent e7SelfHead = MakeEvt(aliceKey, aliceSpki, 7, new[] { e6NewHead.EventId }, "msg-7-self");
+
+        static bool VerifySig(ReadOnlySpan<byte> spki, ReadOnlySpan<byte> data, ReadOnlySpan<byte> sig)
+        {
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(spki, out _);
+            return ecdsa.VerifyData(data, sig, HashAlgorithmName.SHA256);
+        }
+
+        var dag = new ChatRoomDagState(roomId);
+        Assert(CausalDagEngine.TryIngestEvent(dag, e1, VerifySig, out _), "e1 insert");
+        Assert(CausalDagEngine.TryIngestEvent(dag, e2, VerifySig, out _), "e2 insert");
+        Assert(CausalDagEngine.TryIngestEvent(dag, e5Head, VerifySig, out _), "e5 insert");
+
+        // Insert e3 in the middle of history -> must NOT notify
+        List<ChatEvent> beforeMiddle = dag.SortedHistory.ToList();
+        Assert(CausalDagEngine.TryIngestEvent(dag, e3Middle, VerifySig, out _), "e3 insert");
+        Assert(!NotificationEvaluator.IsHeadMessageInsertion(beforeMiddle, dag.SortedHistory, new[] { e3Middle }, aliceId, out _),
+            "Middle-of-history insertion must NOT trigger notification.");
+
+        // Insert e6 at the top/head -> MUST notify
+        List<ChatEvent> beforeHead = dag.SortedHistory.ToList();
+        Assert(CausalDagEngine.TryIngestEvent(dag, e6NewHead, VerifySig, out _), "e6 insert");
+        Assert(NotificationEvaluator.IsHeadMessageInsertion(beforeHead, dag.SortedHistory, new[] { e6NewHead }, aliceId, out ChatEvent? headEvt) && headEvt?.EventIdHex == e6NewHead.EventIdHex,
+            "Head insertion must trigger notification.");
+
+        // Insert e7 authored by self -> must NOT notify
+        List<ChatEvent> beforeSelf = dag.SortedHistory.ToList();
+        Assert(CausalDagEngine.TryIngestEvent(dag, e7SelfHead, VerifySig, out _), "e7 insert");
+        Assert(!NotificationEvaluator.IsHeadMessageInsertion(beforeSelf, dag.SortedHistory, new[] { e7SelfHead }, aliceId, out _),
+            "Self-authored head message must NOT trigger notification.");
+
+        // DM head vs older message check
+        DateTimeOffset t0 = DateTimeOffset.UtcNow;
+        var dmLatest = new DirectMessageRecord(Guid.NewGuid(), bobId, false, "latest", DirectMessageStatus.Delivered, t0);
+        var dmOlder = new DirectMessageRecord(Guid.NewGuid(), bobId, false, "old-backfill", DirectMessageStatus.Delivered, t0.AddMinutes(-5));
+        var dmNewer = new DirectMessageRecord(Guid.NewGuid(), bobId, false, "newer", DirectMessageStatus.Delivered, t0.AddSeconds(5));
+        Assert(!NotificationEvaluator.IsHeadDirectMessage(new[] { dmLatest }, dmOlder), "Older DM backfill must NOT notify.");
+        Assert(NotificationEvaluator.IsHeadDirectMessage(new[] { dmLatest }, dmNewer), "Newer DM must notify.");
+    }
+
+    private static async Task TestFacadeAndLinksNotificationsAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_facade_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var accountService = new AccountService(tempRoot);
+            var govService = new GroupGovernanceService(accountService);
+            var chatService = new ChatEventService(accountService);
+            var friendService = new FriendService(accountService);
+            var facade = new WhispernetClientFacade(accountService, govService, chatService, friendService);
+
+            var received = new List<WhispernetNotification>();
+            facade.NotificationRaised += received.Add;
+
+            AccountProfile alice = await facade.CreateAccountAsync("Alice", "pw");
+            using AccountSession session = await facade.UnlockAccountAsync(alice.AuthorId, "pw");
+            using var transport = new SameDaemonLoopbackTestTransport(new NodeId("facade-node"));
+            var mesh = new GroupMeshService(transport);
+            facade.AttachRuntime(session, transport, mesh, dmService: null);
+
+            GroupGovernanceState group = await facade.CreateGroupAsync("Test Group", "secret");
+            string invite = facade.CreateInviteLink(group, preApprove: true);
+            Assert(invite.StartsWith("whispernet://invite/", StringComparison.Ordinal), "Expected invite link.");
+
+            string friendLink = facade.CreateFriendLink();
+            Assert(friendLink.StartsWith("whispernet://friend/", StringComparison.Ordinal), "Expected friend link.");
+
+            // Verify 4096-char group message limit
+            byte[] roomBytes = Convert.FromHexString(group.GroupId.Value);
+            bool threwOversized = false;
+            try
+            {
+                chatService.CreateSignedEvent(session, roomBytes, Array.Empty<byte[]>(), 1, 1000, new string('a', 4097));
+            }
+            catch (ArgumentException)
+            {
+                threwOversized = true;
+            }
+            Assert(threwOversized, "Expected >4096-char group message to be rejected.");
+            ChatEvent okMaxEvt = chatService.CreateSignedEvent(session, roomBytes, Array.Empty<byte[]>(), 1, 1000, new string('a', 4096));
+            Assert(okMaxEvt.Payload.Length == 4096, "Expected 4096-char group message to succeed.");
+
+            facade.NotifyNewMessage("Bob", "Hey!");
+            facade.NotifyFriendRequest(new AuthorId("bob"), "Bob");
+            facade.NotifyGroupJoinRequest(group.GroupId, group.CurrentManifest.Title, new AuthorId("charlie"), "Charlie");
+
+            Assert(received.Count == 3, $"Expected 3 notifications, got {received.Count}.");
+            Assert(received[0].Kind == NotificationKind.NewMessage, "Expected NewMessage.");
+            Assert(received[1].Kind == NotificationKind.FriendRequest, "Expected FriendRequest.");
+            Assert(received[2].Kind == NotificationKind.GroupJoinRequest, "Expected GroupJoinRequest.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    private static void TestHashcashMemoryHardAndExponentialDifficulty()
+    {
+        var state = new HashcashRateLimiterState();
+        DateTimeOffset t0 = DateTimeOffset.UtcNow;
+        string peerKey = "peer-spammer";
+        string ctx = "deadbeef";
+
+        // 1. Free quota (8 HumanMessage packets) allowed with no stamp
+        for (int i = 0; i < 8; i++)
+        {
+            PeerRateLimitDecision d = HashcashRateLimiterEngine.Evaluate(state, peerKey, TrafficClass.HumanMessage, null, ctx, t0);
+            Assert(d.Allowed && d.RequiredDifficultyBits == 0, $"Packet {i + 1} within quota should be free.");
+        }
+
+        // 2. Excess packets without stamp trigger exponentially increasing difficulty
+        PeerRateLimitDecision d1 = HashcashRateLimiterEngine.Evaluate(state, peerKey, TrafficClass.HumanMessage, null, ctx, t0);
+        PeerRateLimitDecision d2 = HashcashRateLimiterEngine.Evaluate(state, peerKey, TrafficClass.HumanMessage, null, ctx, t0);
+        Assert(!d1.Allowed && d1.RequiredDifficultyBits == 4, $"Expected 4 bits on 1st excess, got {d1.RequiredDifficultyBits}.");
+        Assert(!d2.Allowed && d2.RequiredDifficultyBits > d1.RequiredDifficultyBits,
+            $"Expected escalating difficulty, got {d2.RequiredDifficultyBits} <= {d1.RequiredDifficultyBits}.");
+
+        // 3. Solving a valid memory-hard stamp allows the packet
+        PeerRateLimitDecision d3 = HashcashRateLimiterEngine.Evaluate(state, peerKey, TrafficClass.HumanMessage, null, ctx, t0);
+        HashcashStamp solved = HashcashRateLimiterEngine.Solve(ctx, d3.RequiredDifficultyBits, t0.ToUnixTimeMilliseconds());
+        // Tampered context must fail
+        Assert(!HashcashRateLimiterEngine.VerifyStamp(solved, "badctx", d3.RequiredDifficultyBits, t0, TimeSpan.FromMinutes(5)),
+            "Tampered context binding must fail verification.");
+        // Valid stamp passes (even with slightly higher excess from next Evaluate)
+        int nextExpectedBits = d3.RequiredDifficultyBits + 4; // +1 count + 1 penalty from d3
+        HashcashStamp solvedNext = HashcashRateLimiterEngine.Solve(ctx, nextExpectedBits, t0.ToUnixTimeMilliseconds());
+        PeerRateLimitDecision d4 = HashcashRateLimiterEngine.Evaluate(state, peerKey, TrafficClass.HumanMessage, solvedNext, ctx, t0);
+        Assert(d4.Allowed, $"Valid memory-hard stamp should allow packet: {d4.Reason}");
+
+        // 4. Invalid signature immediately increases required difficulty
+        var sigState = new HashcashRateLimiterState();
+        HashcashRateLimiterEngine.RecordInvalidSignature(sigState, "bad-sig-peer", t0);
+        PeerRateLimitDecision dSig = HashcashRateLimiterEngine.Evaluate(sigState, "bad-sig-peer", TrafficClass.UnsolicitedRequest, null, ctx, t0);
+        Assert(!dSig.Allowed && dSig.RequiredDifficultyBits >= 6, "Invalid signature penalty should immediately require PoW.");
+    }
+
+    private static async Task TestFacadeComposerBlockWhileSolvingHashcashAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_pow_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var accountService = new AccountService(tempRoot);
+            var govService = new GroupGovernanceService(accountService);
+            var chatService = new ChatEventService(accountService);
+            var friendService = new FriendService(accountService);
+            var facade = new WhispernetClientFacade(accountService, govService, chatService, friendService);
+
+            var events = new List<(bool Blocked, int? Bits)>();
+            facade.ComposerBlockChanged += (blocked, bits) => events.Add((blocked, bits));
+
+            HashcashStamp stamp = await facade.SolveHashcashChallengeAsync("ctx-abc", 6);
+            Assert(stamp.DifficultyBits == 6, "Expected solved 6-bit stamp.");
+            Assert(!facade.IsComposerBlocked && facade.ActiveHashcashDifficultyBits is null, "Composer must be unblocked after solve.");
+            Assert(events.Count == 2 && events[0] == (true, 6) && events[1] == (false, null),
+                $"Expected block(true,6) then block(false,null), got {events.Count} events.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
     }
 }

@@ -57,7 +57,40 @@ La solution suit une architecture en couches séparant strictement le protocole 
 
 ---
 
-## 4. Fonctionnalités récentes
+## 4. Architecture & explication des modules
+
+Iroh est la librairie qui garantit la connexion directe de pair-à-pair (ouvre les ports par *hole punching*). Il attribue également à l'utilisateur une identité cryptographique fixe appelée *Endpoint*, qui garantit la confidentialité de la communication entre les pairs et signe les échanges (non-répudiation). Un ticket Iroh est composé de l'*Endpoint* + IP de connexion, donc contrairement à l'*Endpoint*, il varie selon ton réseau.
+
+Quand le pair se connecte, il publie son identité cryptographique (qui n'est qu'un hash de sa clé publique) dans un réseau géant distribué appelé **Mainline DHT**. Ce réseau organise les nœuds (pairs) d'après leurs *hashes* d'une façon conceptuellement proche d'un arbre binaire, ce qui facilite la recherche. Donc si je veux me connecter à un pair, mais que je ne dispose pas de son adresse IP, je vais le rechercher dans le Mainline DHT (ça prend 3 ou 4 secondes). Iroh offre aussi une résolution DNS par ses serveurs privés.
+
+Notre application découple notre identité réseau Iroh de notre identité d'auteur : l'*Endpoint* devient finalement une sorte d'adresse IP dans notre réseau qui sert à établir des connexions directes, tandis que l'identité d'auteur signe ses propres messages qui peuvent être relayés.
+
+Comme il s'agit d'un modèle P2P, le principe de *zero-trust* devient indispensable, donc tout doit être mathématiquement vérifié pour garantir l'authenticité des données et la non-répudiation. C'est [`Whispernet.Core`](src/Whispernet.Core/) qui gère les identités d'auteur, donc les comptes. Ce qu'il gère aussi :
+- La découverte d'autres nœuds
+- La propagation épidémique des données
+- L'organisation des messages séquentiels entrants (DAG)
+- Les mesures contre les abus (Hashcash)
+
+Tout [`Whispernet.Core`](src/Whispernet.Core/) tourne dans un démon, la messagerie est découplée ([`Whispernet.App.Messaging`](src/Whispernet.App.Messaging/) + [`Whispernet.Client.Wpf`](src/Whispernet.Client.Wpf/) par exemple), cela présente deux avantages :
+- Le démon continue à soutenir le réseau même quand l'utilisateur n'utilise pas la messagerie. D'ailleurs, un pair soutient seulement la section du réseau qui comprend ses contacts à lui et les groupes dont il fait partie (et inversement).
+- [`Whispernet.Core`](src/Whispernet.Core/) peut servir de *backbone* à d'autres applications futures (comme des *feeds*), qui utiliseront les mêmes comptes et se connecteront aux pairs connus, comme ça l'utilisateur ne doit pas repartir de zéro.
+
+Donc [`Whispernet.App.Messaging`](src/Whispernet.App.Messaging/) se connecte au démon. Il possède une classe [`WhispernetClientFacade.cs`](src/Whispernet.App.Messaging/WhispernetClientFacade.cs) qui contient les fonctions prêtes à être implémentées dans l'interface graphique. Les différents projets sont modulaires et on peut les assembler comme des légos. Par exemple, le projet [`Whispernet.Client.Wpf`](src/Whispernet.Client.Wpf/) rejoint dans son `.csproj` :
+
+```xml
+<ItemGroup>
+	<ProjectReference Include="..\Whispernet.App.Messaging\Whispernet.App.Messaging.csproj" />
+	<ProjectReference Include="..\Whispernet.Daemon.Client\Whispernet.Daemon.Client.csproj" />
+	<ProjectReference Include="..\Whispernet.Daemon.Contracts\Whispernet.Daemon.Contracts.csproj" />
+</ItemGroup>
+```
+
+Les fonctions de [`WhispernetClientFacade.cs`](src/Whispernet.App.Messaging/WhispernetClientFacade.cs) sont expliquées dans [`GUI_INTERFACE.txt`](GUI_INTERFACE.txt).
+Il faudrait faire l'application WPF ([`Whispernet.Client.Wpf`](src/Whispernet.Client.Wpf/)), [`Whispernet.Daemon.Windows.Service`](src/Whispernet.Daemon.Windows.Service/) et [`Whispernet.Daemon.Windows.Tray`](src/Whispernet.Daemon.Windows.Tray/) (c'est la petite icône qui s'affiche en bas à droite pour arrêter le démon ou inspecter le trafic en cours).
+
+---
+
+## 5. Fonctionnalités récentes
 
 - **Groupes gouvernés & canaux** :
   - Synchronisation complète du registre des membres (`GroupRosterSyncPayload` : clés publiques + `EndpointId`) et reconnexion prioritaire via les amis en ligne (`GroupMeshService.GetReconnectTargets`) avec repli sur les autres membres du salon.

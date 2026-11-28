@@ -745,6 +745,7 @@ public sealed partial class WhispernetGuiWindow
                         }
                         else
                         {
+                            _facade.NotifyGroupJoinRequest(govState.GroupId, govState.CurrentManifest.Title, req.RequesterAuthorId, req.RequesterUsername);
                             SetStatus($"New pending join request from '{req.RequesterUsername}' (see right sidebar).");
                         }
                     }
@@ -857,6 +858,8 @@ public sealed partial class WhispernetGuiWindow
                 bool ok;
                 string? err;
                 List<ChatEvent> allowedEvents;
+                ChatEvent? notifyHeadEvent = null;
+                string? notifyAuthorName = null;
                 lock (_stateLock)
                 {
                     if (_governedGroups.TryGetValue(gid, out GroupGovernanceState? govState))
@@ -880,11 +883,38 @@ public sealed partial class WhispernetGuiWindow
                     }
 
                     ChatRoomDagState dag = GetOrCreateRoomDagLocked(batchChKey, Convert.FromHexString(batchChKey));
+                    List<ChatEvent> sortedBefore = dag.SortedHistory.ToList();
+                    var existingIds = new HashSet<string>(sortedBefore.Select(static e => e.EventIdHex), StringComparer.OrdinalIgnoreCase);
                     ok = _chatEventService.TryIngestBatch(dag, allowedEvents, out err);
                     if (ok)
                     {
                         RebuildRoomMessagesLocked(gid, dag);
+                        List<ChatEvent> newlyInserted = allowedEvents
+                            .Where(e => !existingIds.Contains(e.EventIdHex))
+                            .ToList();
+                        if (NotificationEvaluator.IsHeadMessageInsertion(
+                                sortedBefore,
+                                dag.SortedHistory,
+                                newlyInserted,
+                                _activeSession?.Profile.AuthorId,
+                                out notifyHeadEvent) &&
+                            notifyHeadEvent is not null)
+                        {
+                            AuthorId headAuthor = notifyHeadEvent.GetAuthorId();
+                            notifyAuthorName = _knownAuthorNames.TryGetValue(headAuthor, out string? n) && !string.IsNullOrWhiteSpace(n)
+                                ? n
+                                : ShortId(headAuthor.Value);
+                        }
                     }
+                }
+
+                if (notifyHeadEvent is not null && notifyAuthorName is not null)
+                {
+                    _facade.NotifyNewMessage(
+                        notifyAuthorName,
+                        System.Text.Encoding.UTF8.GetString(notifyHeadEvent.Payload),
+                        groupId: gid,
+                        channelId: batchChKey);
                 }
 
                 if (ok)
@@ -929,6 +959,7 @@ public sealed partial class WhispernetGuiWindow
             }
             await EnsureDirectMessagingInitializedAsync().ConfigureAwait(false);
             _friendService.AttachMesh(_transport, _directMesh, _dmService);
+            _facade.AttachRuntime(_activeSession, _transport, _directMesh, _dmService);
             _ = _friendService.FlushPendingOutboundAsync();
         }
         else if (sub == "stop")
@@ -1164,13 +1195,24 @@ public sealed partial class WhispernetGuiWindow
             };
             _dmService.DirectMessageReceived += rec =>
             {
+                bool shouldNotify = false;
+                string peerName;
                 lock (_stateLock)
                 {
                     _dmTypingPeers.Remove(rec.PeerAuthorId);
                     if (!_dmMessages.Any(m => m.MessageUuid == rec.MessageUuid))
                     {
+                        List<DirectMessageRecord> thread = _dmMessages.Where(m => m.PeerAuthorId == rec.PeerAuthorId).ToList();
+                        shouldNotify = NotificationEvaluator.IsHeadDirectMessage(thread, rec);
                         _dmMessages.Add(rec);
                     }
+                    peerName = _knownAuthorNames.TryGetValue(rec.PeerAuthorId, out string? n) && !string.IsNullOrWhiteSpace(n)
+                        ? n
+                        : ShortId(rec.PeerAuthorId.Value);
+                }
+                if (shouldNotify)
+                {
+                    _facade.NotifyNewMessage(peerName, rec.Content, dmPeerId: rec.PeerAuthorId);
                 }
                 _uiDirty = true;
             };

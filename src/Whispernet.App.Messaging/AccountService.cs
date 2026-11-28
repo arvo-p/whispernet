@@ -321,13 +321,25 @@ public sealed class AccountService : IAccountService{
     private static void EnsureSecureDirectory(string path)
     {
         Directory.CreateDirectory(path);
-        AccountCrypto.ApplyRestrictivePermissions(path, isDirectory: true);
+        ApplyRestrictivePermissions(path, isDirectory: true);
     }
 
     private static async Task WriteSecureFileAsync(string path, byte[] content, CancellationToken cancellationToken)
     {
         await File.WriteAllBytesAsync(path, content, cancellationToken).ConfigureAwait(false);
-        AccountCrypto.ApplyRestrictivePermissions(path, isDirectory: false);
+        ApplyRestrictivePermissions(path, isDirectory: false);
+    }
+
+    private static void ApplyRestrictivePermissions(string path, bool isDirectory)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        UnixFileMode mode = isDirectory
+            ? UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            : UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+        File.SetUnixFileMode(path, mode);
     }
 
     private static byte[] BuildPrivateKeyAad(AuthorId authorId) =>

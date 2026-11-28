@@ -172,7 +172,7 @@ public sealed partial class WhispernetGuiWindow
                     })
             );
 
-            FriendStatus fStatus = _friendService.GetStatus(memberId);
+            FriendStatus fStatus = _facade.Friends.GetStatus(memberId);
             if (fStatus == FriendStatus.Accepted)
             {
                 actionsRow.Add(
@@ -191,7 +191,7 @@ public sealed partial class WhispernetGuiWindow
                             () =>
                             {
                                 CloseGroupModal();
-                                _ = _friendService.RemoveFriendAsync(memberId);
+                                _ = _facade.RemoveFriendAsync(memberId);
                             }))
                 );
             }
@@ -209,7 +209,7 @@ public sealed partial class WhispernetGuiWindow
                         .OnClick(() =>
                         {
                             CloseGroupModal();
-                            _ = _friendService.AcceptFriendRequestAsync(memberId);
+                            _ = _facade.AcceptFriendRequestAsync(memberId);
                         })
                 );
             }
@@ -251,7 +251,7 @@ public sealed partial class WhispernetGuiWindow
                             }
                             if (!string.IsNullOrWhiteSpace(targetSpki))
                             {
-                                _ = _friendService.SendFriendRequestAsync(memberId, targetSpki, displayName, nodeId);
+                                _ = _facade.SendFriendRequestAsync(memberId, targetSpki, displayName, nodeId);
                                 SetStatus($"Sent friend request to {displayName}.");
                             }
                             else
@@ -340,7 +340,7 @@ public sealed partial class WhispernetGuiWindow
         }
 
         string myLink = _activeSession is not null && _transport is not null
-            ? _friendService.CreateFriendLink(_activeSession, _transport.SelfId)
+            ? _facade.CreateFriendLink()
             : "Unlock account & start mesh to generate your friend link.";
 
         var linkBox = new TextBox()
@@ -397,13 +397,8 @@ public sealed partial class WhispernetGuiWindow
                             {
                                 try
                                 {
-                                    FriendInvitationData data = FriendService.ParseFriendLink(linkBox.Text ?? string.Empty);
-                                    await _friendService.SendFriendRequestAsync(
-                                        data.AuthorId,
-                                        data.PublicKeySpkiBase64,
-                                        data.DisplayName,
-                                        data.BootstrapNodeId).ConfigureAwait(false);
-                                    SetStatus($"Sent friend request to {data.DisplayName}.");
+                                    FriendEntry sent = await _facade.SendFriendRequestByLinkAsync(linkBox.Text ?? string.Empty).ConfigureAwait(false);
+                                    SetStatus($"Sent friend request to {sent.DisplayName}.");
                                     CloseGroupModal();
                                 }
                                 catch (Exception ex)
@@ -753,19 +748,13 @@ public sealed partial class WhispernetGuiWindow
         {
             string? titleToSet = string.IsNullOrWhiteSpace(newTitle) ? null : newTitle.Trim();
             string? pwdToSet = string.IsNullOrWhiteSpace(newPassword) ? null : newPassword;
-            await _govService.UpdateGroupManifestAsync(
-                _activeSession,
+            await _facade.UpdateGroupConfigAsync(
                 gov,
                 newTitle: titleToSet,
                 newJoinPassword: pwdToSet,
                 newChannels: newChannels).ConfigureAwait(false);
 
             RegisterGovernedGroup(gov);
-            if (_directMesh is not null)
-            {
-                _directMesh.RegisterGroup(gov);
-                await _directMesh.BroadcastSyncPayloadAsync(gov.GroupId).ConfigureAwait(false);
-            }
             SetStatus($"Updated group config for '{gov.CurrentManifest.Title}' (v{gov.CurrentManifest.Version}).");
             CloseGroupModal();
         }
@@ -779,10 +768,7 @@ public sealed partial class WhispernetGuiWindow
     {
         string gid = gov.GroupId.Value;
         string title = gov.CurrentManifest.Title;
-        if (_activeSession is not null)
-        {
-            _govService.RemoveGroupFromVault(_activeSession, gov.GroupId);
-        }
+        _facade.LeaveGroupFromVault(gov.GroupId);
 
         lock (_stateLock)
         {
@@ -1135,16 +1121,8 @@ public sealed partial class WhispernetGuiWindow
 
         try
         {
-            GroupGovernanceState govState = await _govService.CreateGroupAsync(
-                _activeSession, title, pwd, creatorNodeId: _transport?.SelfId).ConfigureAwait(false);
-
-            foreach (string chName in _modalCreateChannels)
-            {
-                if (!chName.Equals(ChannelId.DefaultGeneralName, StringComparison.OrdinalIgnoreCase))
-                {
-                    await _govService.CreateChannelAsync(_activeSession, govState, chName).ConfigureAwait(false);
-                }
-            }
+            GroupGovernanceState govState = await _facade.CreateGroupAsync(
+                title, pwd, _modalCreateChannels).ConfigureAwait(false);
 
             RegisterGovernedGroup(govState);
             SetStatus($"Created governed group '{title}' with {_modalCreateChannels.Count} channel(s).");

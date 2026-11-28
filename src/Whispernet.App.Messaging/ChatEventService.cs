@@ -8,6 +8,7 @@ namespace Whispernet.App.Messaging;
 /// au moteur de DAG causal (<see cref="CausalDagEngine"/>).
 /// </summary>
 public sealed class ChatEventService{
+    public const int MaxGroupMessageChars = 4096;
     private readonly IAccountService _accountService;
 
     public ChatEventService(IAccountService accountService){
@@ -25,6 +26,11 @@ public sealed class ChatEventService{
         byte[]? channelId = null){
 
         ArgumentNullException.ThrowIfNull(session);
+        if (string.IsNullOrEmpty(content))
+            throw new ArgumentException("Group message cannot be empty.", nameof(content));
+        if (content.Length > MaxGroupMessageChars)
+            throw new ArgumentException($"Group message cannot exceed {MaxGroupMessageChars} characters.", nameof(content));
+
         byte[] payload = Encoding.UTF8.GetBytes(content);
         byte[] authorPubKey = Convert.FromBase64String(session.Profile.PublicKeySpkiBase64);
         byte[] eventId = ChatEvent.ComputeEventId(parents, payload);
@@ -51,16 +57,34 @@ public sealed class ChatEventService{
             ChannelId: channelId);
     }
 
+    public static bool IsWithinMessageLengthLimit(ReadOnlySpan<byte> payload, out string? error){
+        if (payload.Length > MaxGroupMessageChars * 4 || Encoding.UTF8.GetCharCount(payload) > MaxGroupMessageChars){
+            error = $"Group message exceeds {MaxGroupMessageChars} characters.";
+            return false;
+        }
+        error = null;
+        return true;
+    }
+
     /// <summary>
     /// Vérifie et insère un <see cref="ChatEvent"/> dans le DAG du salon en retriant l'historique.
     /// </summary>
     public bool TryIngestEvent(ChatRoomDagState roomState, ChatEvent evt, out string? error){
+        if (!IsWithinMessageLengthLimit(evt.Payload, out error)){
+            return false;
+        }
         return CausalDagEngine.TryIngestEvent( roomState, evt,
             _accountService.VerifySignature, out error);
     }
 
     public bool TryIngestBatch(ChatRoomDagState roomState, IEnumerable<ChatEvent> events, out string? error) {
-        return CausalDagEngine.TryIngestBatch( roomState, events,
+        List<ChatEvent> list = events.ToList();
+        foreach (ChatEvent evt in list){
+            if (!IsWithinMessageLengthLimit(evt.Payload, out error)){
+                return false;
+            }
+        }
+        return CausalDagEngine.TryIngestBatch( roomState, list,
             _accountService.VerifySignature, out error);
     }
 }

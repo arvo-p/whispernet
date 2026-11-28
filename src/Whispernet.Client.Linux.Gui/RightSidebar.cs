@@ -152,7 +152,7 @@ public sealed partial class WhispernetGuiWindow
             .CornerRadius(6)
             .Padding(10, 6)
             .HorizontalAlignment(HorizontalAlignment.Stretch)
-            .OnClick(() => _ = _friendService.SetRestrictDmsToFriendsAsync(!_friendService.RestrictDmsToFriends));
+            .OnClick(() => _ = _facade.SetRestrictDmsToFriendsAsync(!_facade.Friends.RestrictDmsToFriends));
         _rightDmRestrictBtn.IsVisible = false;
 
         var membersBottomActions = new StackPanel()
@@ -254,11 +254,11 @@ public sealed partial class WhispernetGuiWindow
         _rightMembersSectionTitleLabel?.Text(isHomeMode ? "FRIENDS LIST" : "GROUP MEMBERS");
         _rightPendingSectionTitleLabel?.Text(isHomeMode ? "PENDING FRIEND REQUESTS" : "PENDING JOIN REQUESTS");
 
-        IReadOnlyList<FriendEntry> incomingFriends = isHomeMode ? _friendService.GetIncomingRequests() : Array.Empty<FriendEntry>();
-        IReadOnlyList<FriendEntry> outgoingFriends = isHomeMode ? _friendService.GetOutgoingRequests() : Array.Empty<FriendEntry>();
+        IReadOnlyList<FriendEntry> incomingFriends = isHomeMode ? _facade.Friends.GetIncomingRequests() : Array.Empty<FriendEntry>();
+        IReadOnlyList<FriendEntry> outgoingFriends = isHomeMode ? _facade.Friends.GetOutgoingRequests() : Array.Empty<FriendEntry>();
         int pendingCount = isHomeMode
             ? incomingFriends.Count
-            : (activeGov is not null ? _govService.GetPendingJoinRequests(activeGov.GroupId).Count : 0);
+            : (activeGov is not null ? _facade.GetPendingGroupJoinRequests(activeGov.GroupId).Count : 0);
 
         if (_rightTabPendingBtn is not null)
         {
@@ -298,7 +298,7 @@ public sealed partial class WhispernetGuiWindow
         }
         if (_rightDmRestrictBtn is not null)
         {
-            bool restrict = _friendService.RestrictDmsToFriends;
+            bool restrict = _facade.Friends.RestrictDmsToFriends;
             _rightDmRestrictBtn.IsVisible = isHomeMode;
             _rightDmRestrictBtn
                 .Content(restrict ? "Friends-only DMs: ON" : "Friends-only DMs: OFF")
@@ -314,7 +314,7 @@ public sealed partial class WhispernetGuiWindow
             _pendingListStack.Clear();
             if (activeGov is not null)
             {
-                IReadOnlyList<JoinApprovalRequest> pending = _govService.GetPendingJoinRequests(activeGov.GroupId);
+                IReadOnlyList<JoinApprovalRequest> pending = _facade.GetPendingGroupJoinRequests(activeGov.GroupId);
                 if (pending.Count == 0)
                 {
                     _pendingListStack.Add(new Label().Text("No pending requests.").FontSize(12).Foreground(ColTextMuted));
@@ -402,7 +402,7 @@ public sealed partial class WhispernetGuiWindow
                                                         .Bold()
                                                         .CornerRadius(4)
                                                         .Padding(8, 3)
-                                                        .OnClick(() => _ = _friendService.AcceptFriendRequestAsync(reqId)),
+                                                        .OnClick(() => _ = _facade.AcceptFriendRequestAsync(reqId)),
                                                     new Button()
                                                         .Content("Reject")
                                                         .Background(ColRed)
@@ -410,7 +410,7 @@ public sealed partial class WhispernetGuiWindow
                                                         .FontSize(11)
                                                         .CornerRadius(4)
                                                         .Padding(8, 3)
-                                                        .OnClick(() => _ = _friendService.RejectFriendRequestAsync(reqId))
+                                                        .OnClick(() => _ = _facade.RejectFriendRequestAsync(reqId))
                                                 )
                                         )
                                 )
@@ -478,7 +478,7 @@ public sealed partial class WhispernetGuiWindow
             }
             else
             {
-                IReadOnlyList<FriendEntry> accepted = _friendService.GetAcceptedFriends();
+                IReadOnlyList<FriendEntry> accepted = _facade.Friends.GetAcceptedFriends();
                 if (outgoingFriends.Count > 0)
                 {
                     _membersListStack.Add(new Label().Text($"PENDING SENT ({outgoingFriends.Count})").FontSize(10).Bold().Foreground(ColTextMuted));
@@ -543,7 +543,7 @@ public sealed partial class WhispernetGuiWindow
                                             () =>
                                             {
                                                 CloseGroupModal();
-                                                _ = _friendService.RemoveFriendAsync(capturedId);
+                                                _ = _facade.RemoveFriendAsync(capturedId);
                                             }))
                                         .Column(1)
                                 )
