@@ -39,6 +39,7 @@ public static class InfrastructureTests
         await RunTestAsync("2.6 WhispernetClientFacade (Account, Links & Notifications)", TestFacadeAndLinksNotificationsAsync);
         await RunTestAsync("2.7 WhispernetClientFacade (Composer Block While Solving Hashcash)", TestFacadeComposerBlockWhileSolvingHashcashAsync);
         await RunTestAsync("2.8 FriendService (Retry Timer + Request/Response ACK + 7-Day TTL)", TestFriendRetryAckAndTtlAsync);
+        await RunTestAsync("2.9 FriendService (Daily Salted Mutual Friend Sync & DM Relay Selection)", TestDailyMutualFriendSyncAndRelayAsync);
 
         // Niveau 3 : Réseau réel Iroh QUIC + Mainline DHT (par NodeId seul)
         await RunTestAsync("3.1 Iroh QUIC + Discovery All (GroupMeshService 1-to-1)", TestRealIrohMainlineDhtDirectMessagingAsync);
@@ -1467,6 +1468,148 @@ public static class InfrastructureTests
             => Task.FromResult<IReadOnlyList<byte[]>>(Array.Empty<byte[]>());
         public Task SubscribeGroupAsync(GroupId groupId, IEnumerable<NodeId> knownPeers, CancellationToken ct = default) => Task.CompletedTask;
         public void Dispose() { }
+    }
+
+    private static async Task TestDailyMutualFriendSyncAndRelayAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_mutual_sync_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var acctAlice = new AccountService(Path.Combine(tempRoot, "alice"));
+            var acctBob = new AccountService(Path.Combine(tempRoot, "bob"));
+            var acctCarol = new AccountService(Path.Combine(tempRoot, "carol"));
+            var acctDave = new AccountService(Path.Combine(tempRoot, "dave"));
+            var acctEve = new AccountService(Path.Combine(tempRoot, "eve"));
+
+            AccountProfile pAlice = await acctAlice.CreateAccountAsync("Alice", null);
+            AccountProfile pBob = await acctBob.CreateAccountAsync("Bob", null);
+            AccountProfile pCarol = await acctCarol.CreateAccountAsync("Carol", null);
+            AccountProfile pDave = await acctDave.CreateAccountAsync("Dave", null);
+            AccountProfile pEve = await acctEve.CreateAccountAsync("Eve", null);
+
+            using AccountSession sAlice = await acctAlice.UnlockAccountAsync(pAlice.AuthorId, null);
+            using AccountSession sBob = await acctBob.UnlockAccountAsync(pBob.AuthorId, null);
+
+            var bus = new Dictionary<NodeId, ToggleableMeshTransport>();
+            var nAlice = new NodeId("n-alice");
+            var nBob = new NodeId("n-bob");
+            var nCarol = new NodeId("n-carol");
+            var nDave = new NodeId("n-dave");
+            var nEve = new NodeId("n-eve");
+
+            using var tAlice = new ToggleableMeshTransport(nAlice, bus);
+            using var tBob = new ToggleableMeshTransport(nBob, bus);
+            var mAlice = new GroupMeshService(tAlice);
+            var mBob = new GroupMeshService(tBob);
+            tAlice.StartAcceptLoop(mAlice.HandleIncomingPayload, CancellationToken.None);
+            tBob.StartAcceptLoop(mBob.HandleIncomingPayload, CancellationToken.None);
+
+            using var fAlice = new FriendService(acctAlice);
+            using var fBob = new FriendService(acctBob);
+            await fAlice.LoadFromVaultAsync(sAlice);
+            await fBob.LoadFromVaultAsync(sBob);
+
+            static async Task MakeMutualFriendsAsync(FriendService a, AccountProfile pa, NodeId na, FriendService b, AccountProfile pb, NodeId nb)
+            {
+                await a.SendFriendRequestAsync(pb.AuthorId, pb.PublicKeySpkiBase64, pb.Username, nb);
+                await b.SendFriendRequestAsync(pa.AuthorId, pa.PublicKeySpkiBase64, pa.Username, na);
+            }
+
+            mAlice.FriendRequestReceived += pkt => _ = fAlice.HandleIncomingFriendRequestAsync(pkt);
+            mAlice.FriendResponseReceived += pkt => _ = fAlice.HandleIncomingFriendResponseAsync(pkt);
+            mAlice.FriendPacketAckReceived += ack => _ = fAlice.HandleIncomingFriendPacketAckAsync(ack);
+            mAlice.MutualFriendSyncReceived += pkt => _ = fAlice.HandleIncomingMutualFriendSyncAsync(pkt);
+
+            mBob.FriendRequestReceived += pkt => _ = fBob.HandleIncomingFriendRequestAsync(pkt);
+            mBob.FriendResponseReceived += pkt => _ = fBob.HandleIncomingFriendResponseAsync(pkt);
+            mBob.FriendPacketAckReceived += ack => _ = fBob.HandleIncomingFriendPacketAckAsync(ack);
+            mBob.MutualFriendSyncReceived += pkt => _ = fBob.HandleIncomingMutualFriendSyncAsync(pkt);
+
+            fAlice.AttachMesh(tAlice, mAlice, null);
+            fBob.AttachMesh(tBob, mBob, null);
+
+            // Alice <-> Bob
+            await MakeMutualFriendsAsync(fAlice, pAlice, nAlice, fBob, pBob, nBob);
+            for (int i = 0; i < 20 && (!fAlice.IsFriend(pBob.AuthorId) || !fBob.IsFriend(pAlice.AuthorId)); i++)
+            {
+                await Task.Delay(30);
+            }
+            Assert(fAlice.IsFriend(pBob.AuthorId) && fBob.IsFriend(pAlice.AuthorId), "Alice and Bob must be Accepted friends.");
+
+            // Add Carol as mutual friend, Dave only for Alice, Eve only for Bob (no shared groups)
+            using AccountSession sCarol = await acctCarol.UnlockAccountAsync(pCarol.AuthorId, null);
+            using AccountSession sDave = await acctDave.UnlockAccountAsync(pDave.AuthorId, null);
+            using AccountSession sEve = await acctEve.UnlockAccountAsync(pEve.AuthorId, null);
+            using var tCarol = new ToggleableMeshTransport(nCarol, bus);
+            using var tDave = new ToggleableMeshTransport(nDave, bus);
+            using var tEve = new ToggleableMeshTransport(nEve, bus);
+            var mCarol = new GroupMeshService(tCarol);
+            var mDave = new GroupMeshService(tDave);
+            var mEve = new GroupMeshService(tEve);
+            tCarol.StartAcceptLoop(mCarol.HandleIncomingPayload, CancellationToken.None);
+            tDave.StartAcceptLoop(mDave.HandleIncomingPayload, CancellationToken.None);
+            tEve.StartAcceptLoop(mEve.HandleIncomingPayload, CancellationToken.None);
+            using var fCarol = new FriendService(acctCarol);
+            using var fDave = new FriendService(acctDave);
+            using var fEve = new FriendService(acctEve);
+            await fCarol.LoadFromVaultAsync(sCarol);
+            await fDave.LoadFromVaultAsync(sDave);
+            await fEve.LoadFromVaultAsync(sEve);
+            mCarol.FriendRequestReceived += pkt => _ = fCarol.HandleIncomingFriendRequestAsync(pkt);
+            mDave.FriendRequestReceived += pkt => _ = fDave.HandleIncomingFriendRequestAsync(pkt);
+            mEve.FriendRequestReceived += pkt => _ = fEve.HandleIncomingFriendRequestAsync(pkt);
+            fCarol.AttachMesh(tCarol, mCarol, null);
+            fDave.AttachMesh(tDave, mDave, null);
+            fEve.AttachMesh(tEve, mEve, null);
+
+            await fAlice.SendFriendRequestAsync(pCarol.AuthorId, pCarol.PublicKeySpkiBase64, "Carol", nCarol);
+            await fCarol.AcceptFriendRequestAsync(pAlice.AuthorId);
+            await fBob.SendFriendRequestAsync(pCarol.AuthorId, pCarol.PublicKeySpkiBase64, "Carol", nCarol);
+            await fCarol.AcceptFriendRequestAsync(pBob.AuthorId);
+            await fAlice.SendFriendRequestAsync(pDave.AuthorId, pDave.PublicKeySpkiBase64, "Dave", nDave);
+            await fDave.AcceptFriendRequestAsync(pAlice.AuthorId);
+            await fBob.SendFriendRequestAsync(pEve.AuthorId, pEve.PublicKeySpkiBase64, "Eve", nEve);
+            await fEve.AcceptFriendRequestAsync(pBob.AuthorId);
+
+            // Wait for Carol/Dave/Eve accept responses to land
+            for (int i = 0; i < 40 && (!fAlice.IsFriend(pCarol.AuthorId) || !fBob.IsFriend(pCarol.AuthorId) || !fAlice.IsFriend(pDave.AuthorId) || !fBob.IsFriend(pEve.AuthorId)); i++)
+            {
+                await Task.Delay(30);
+            }
+
+            // Trigger daily mutual friend sync between Alice and Bob
+            await fAlice.SyncMutualFriendsIfDueAsync(nBob);
+            for (int i = 0; i < 40 && (fAlice.GetMutualFriendsWith(pBob.AuthorId).Count == 0 || fBob.GetMutualFriendsWith(pAlice.AuthorId).Count == 0); i++)
+            {
+                await Task.Delay(30);
+            }
+
+            IReadOnlySet<AuthorId> aliceMutuals = fAlice.GetMutualFriendsWith(pBob.AuthorId);
+            IReadOnlySet<AuthorId> bobMutuals = fBob.GetMutualFriendsWith(pAlice.AuthorId);
+            Assert(aliceMutuals.Count == 1 && aliceMutuals.Contains(pCarol.AuthorId), "Alice should discover only Carol as mutual friend with Bob.");
+            Assert(bobMutuals.Count == 1 && bobMutuals.Contains(pCarol.AuthorId), "Bob should discover only Carol as mutual friend with Alice.");
+
+            // SelectTopRelays with NO shared groups must pick Carol (mutual friend) first
+            IReadOnlyList<RelayCandidateScore> relays = ProphetRoutingEngine.SelectTopRelays(
+                pAlice.AuthorId,
+                pBob.AuthorId,
+                Array.Empty<GroupGovernanceState>(),
+                new Dictionary<AuthorId, PeerActivityProfile>(),
+                new Dictionary<AuthorId, double>(),
+                DateTimeOffset.UtcNow,
+                maxRelays: 1,
+                acceptedFriends: fAlice.GetAcceptedFriends(),
+                mutualFriendsWithRecipient: aliceMutuals);
+            Assert(relays.Count == 1 && relays[0].AuthorId == pCarol.AuthorId, "SelectTopRelays must select mutual friend Carol when no shared groups exist.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
     }
 
     private static async Task TestFriendRetryAckAndTtlAsync()

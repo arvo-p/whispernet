@@ -55,6 +55,8 @@ public sealed class DirectMessagingService : IDisposable
     /// When null or returning true, DMs are permitted.
     /// </summary>
     public Func<AuthorId, bool>? IsPeerAllowedForDm { get; set; }
+    public Func<IReadOnlyList<FriendEntry>>? AcceptedFriendsProvider { get; set; }
+    public Func<AuthorId, IReadOnlySet<AuthorId>>? MutualFriendsProvider { get; set; }
 
     private sealed record PendingAckState(
         DirectMessageEnvelope Envelope,
@@ -563,7 +565,9 @@ public sealed class DirectMessagingService : IDisposable
             _activityProfiles,
             prophetScoresToRecipient,
             now,
-            DefaultMaxRelayPeers);
+            DefaultMaxRelayPeers,
+            AcceptedFriendsProvider?.Invoke(),
+            MutualFriendsProvider?.Invoke(envelope.RecipientAuthorId));
 
         var packet = new GroupWirePacket(
             GroupWirePacketKind.DtnBundle,

@@ -68,15 +68,18 @@ public static class ProphetRoutingEngine
         IReadOnlyDictionary<AuthorId, PeerActivityProfile> activityProfiles,
         IReadOnlyDictionary<AuthorId, double> prophetToRecipient,
         DateTimeOffset nowUtc,
-        int maxRelays = 3)
+        int maxRelays = 3,
+        IReadOnlyList<FriendEntry>? acceptedFriends = null,
+        IReadOnlySet<AuthorId>? mutualFriendsWithRecipient = null)
     {
         if (maxRelays <= 0)
         {
             return Array.Empty<RelayCandidateScore>();
         }
 
-        // 1. Collecter les pairs mutuels admis dans au moins un groupe commun avec le destinataire (ou tout groupe commun si le destinataire est connu)
+        // 1. Collecter les pairs mutuels (groupes communs + amis acceptés) et les pairs de repli
         var mutualPeers = new Dictionary<AuthorId, NodeId>();
+        var friendPeers = new Dictionary<AuthorId, NodeId>();
         var anyGroupPeers = new Dictionary<AuthorId, NodeId>();
 
         foreach (GroupGovernanceState gov in governedGroups)
@@ -125,7 +128,47 @@ public static class ProphetRoutingEngine
             }
         }
 
-        Dictionary<AuthorId, NodeId> pool = mutualPeers.Count > 0 ? mutualPeers : anyGroupPeers;
+        if (acceptedFriends is not null)
+        {
+            foreach (FriendEntry friend in acceptedFriends)
+            {
+                if (friend.Status != FriendStatus.Accepted ||
+                    friend.PeerAuthorId == selfAuthorId ||
+                    friend.PeerAuthorId == recipientAuthorId)
+                {
+                    continue;
+                }
+
+                NodeId? nodeId = friend.LastKnownNodeId;
+                if (nodeId is null && activityProfiles.TryGetValue(friend.PeerAuthorId, out PeerActivityProfile? prof))
+                {
+                    nodeId = prof.LastKnownNodeId;
+                }
+
+                if (nodeId is not NodeId validNode || string.IsNullOrWhiteSpace(validNode.Value))
+                {
+                    continue;
+                }
+
+                friendPeers.TryAdd(friend.PeerAuthorId, validNode);
+                if ((mutualFriendsWithRecipient is not null && mutualFriendsWithRecipient.Contains(friend.PeerAuthorId)) ||
+                    (prophetToRecipient.TryGetValue(friend.PeerAuthorId, out double pVal) && pVal > 0.0))
+                {
+                    mutualPeers.TryAdd(friend.PeerAuthorId, validNode);
+                }
+            }
+        }
+
+        // Priorité : pairs mutuels (groupe commun ou PRoPHET connu) + amis acceptés ; repli sur les autres pairs de groupe
+        var pool = new Dictionary<AuthorId, NodeId>(mutualPeers);
+        foreach ((AuthorId fid, NodeId fnid) in friendPeers)
+        {
+            pool.TryAdd(fid, fnid);
+        }
+        if (pool.Count == 0)
+        {
+            pool = anyGroupPeers;
+        }
         if (pool.Count == 0)
         {
             return Array.Empty<RelayCandidateScore>();

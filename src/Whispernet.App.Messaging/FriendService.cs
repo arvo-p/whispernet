@@ -29,11 +29,16 @@ public sealed record PendingOutboundFriendPacket(
     DateTimeOffset? LastAttemptAtUtc = null,
     DateTimeOffset? ExpiresAtUtc = null);
 
+public sealed record MutualFriendPeerState(
+    DateTimeOffset LastSyncedUtc,
+    IReadOnlyList<AuthorId> MutualFriendIds);
+
 public sealed record PersistedFriendVault(
     ulong MaxLogicalClock,
     bool RestrictDmsToFriends,
     IReadOnlyList<FriendEntry> Entries,
-    IReadOnlyList<PendingOutboundFriendPacket>? PendingOutbound = null);
+    IReadOnlyList<PendingOutboundFriendPacket>? PendingOutbound = null,
+    IReadOnlyDictionary<string, MutualFriendPeerState>? MutualFriendSyncState = null);
 
 /// <summary>
 /// Manages persistent friend state, signed friend request/accept/reject/remove protocol,
@@ -45,6 +50,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
     private const string FriendLinkPrefix = "whispernet://friend/";
     public static readonly TimeSpan DefaultRetryInterval = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan DefaultPendingLifetime = TimeSpan.FromDays(7);
+    public static readonly TimeSpan DefaultMutualSyncInterval = TimeSpan.FromHours(24);
     private static readonly TimeSpan PeerSeenRetryCooldown = TimeSpan.FromSeconds(5);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -59,6 +65,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
     private readonly TimeSpan _pendingLifetime;
     private readonly object _sync = new();
     private readonly List<PendingOutboundFriendPacket> _pendingOutbound = new();
+    private readonly Dictionary<AuthorId, MutualFriendPeerState> _mutualSyncByPeer = new();
 
     private FriendGraphState? _state;
     private AccountSession? _session;
@@ -119,6 +126,8 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             if (_dmService is not null)
             {
                 _dmService.IsPeerAllowedForDm = IsAuthorAllowedForDm;
+                _dmService.AcceptedFriendsProvider = GetAcceptedFriends;
+                _dmService.MutualFriendsProvider = GetMutualFriendsWith;
             }
 
             oldCts = _retryLoopCts;
@@ -171,6 +180,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 try
                 {
                     await FlushPendingOutboundAsync(ct: ct).ConfigureAwait(false);
+                    await SyncMutualFriendsIfDueAsync(ct: ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -195,6 +205,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         FriendGraphState loadedState = new(session.Profile.AuthorId);
         bool restrictDms = false;
         var pending = new List<PendingOutboundFriendPacket>();
+        var mutualSync = new Dictionary<AuthorId, MutualFriendPeerState>();
 
         try
         {
@@ -212,6 +223,13 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 {
                     pending.AddRange(persisted.PendingOutbound);
                 }
+                if (persisted.MutualFriendSyncState is not null)
+                {
+                    foreach ((string k, MutualFriendPeerState v) in persisted.MutualFriendSyncState)
+                    {
+                        mutualSync[new AuthorId(k)] = v;
+                    }
+                }
             }
         }
         catch (FileNotFoundException)
@@ -227,10 +245,17 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             _restrictDmsToFriends = restrictDms;
             _pendingOutbound.Clear();
             _pendingOutbound.AddRange(pending);
+            _mutualSyncByPeer.Clear();
+            foreach ((AuthorId k, MutualFriendPeerState v) in mutualSync)
+            {
+                _mutualSyncByPeer[k] = v;
+            }
             pruned = PruneExpiredLocked(DateTimeOffset.UtcNow);
             if (_dmService is not null)
             {
                 _dmService.IsPeerAllowedForDm = IsAuthorAllowedForDm;
+                _dmService.AcceptedFriendsProvider = GetAcceptedFriends;
+                _dmService.MutualFriendsProvider = GetMutualFriendsWith;
             }
         }
 
@@ -1157,6 +1182,257 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         }
     }
 
+    public IReadOnlySet<AuthorId> GetMutualFriendsWith(AuthorId peerAuthorId)
+    {
+        lock (_sync)
+        {
+            if (_mutualSyncByPeer.TryGetValue(peerAuthorId, out MutualFriendPeerState? state) &&
+                state.MutualFriendIds.Count > 0)
+            {
+                return state.MutualFriendIds.ToHashSet();
+            }
+            return new HashSet<AuthorId>();
+        }
+    }
+
+    public async Task SyncMutualFriendsIfDueAsync(NodeId? connectedNodeId = null, CancellationToken ct = default)
+    {
+        AccountSession? session;
+        IMeshTransport? transport;
+        List<FriendEntry> dueFriends;
+        List<FriendEntry> allAccepted;
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        lock (_sync)
+        {
+            session = _session;
+            transport = _transport;
+            if (session is null || transport is null || _state is null)
+            {
+                return;
+            }
+
+            allAccepted = _state.GetAcceptedFriends().ToList();
+            if (allAccepted.Count <= 1)
+            {
+                return;
+            }
+
+            dueFriends = allAccepted
+                .Where(f =>
+                    f.LastKnownNodeId is NodeId nid &&
+                    (connectedNodeId is null || nid == connectedNodeId) &&
+                    (!_mutualSyncByPeer.TryGetValue(f.PeerAuthorId, out MutualFriendPeerState? st) ||
+                     now - st.LastSyncedUtc >= DefaultMutualSyncInterval))
+                .ToList();
+        }
+
+        if (dueFriends.Count == 0)
+        {
+            return;
+        }
+
+        long dayIndex = now.ToUnixTimeSeconds() / 86400L;
+        bool anySent = false;
+
+        foreach (FriendEntry peer in dueFriends)
+        {
+            if (peer.LastKnownNodeId is not NodeId targetNode)
+            {
+                continue;
+            }
+
+            if (await SendMutualFriendSyncToPeerAsync(session, transport, peer, allAccepted, dayIndex, now, ct).ConfigureAwait(false))
+            {
+                anySent = true;
+            }
+        }
+
+        if (anySent)
+        {
+            await SaveToVaultAsync(session, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> SendMutualFriendSyncToPeerAsync(
+        AccountSession session,
+        IMeshTransport transport,
+        FriendEntry peer,
+        IReadOnlyList<FriendEntry> allAccepted,
+        long dayIndex,
+        DateTimeOffset nowUtc,
+        CancellationToken ct)
+    {
+        if (peer.LastKnownNodeId is not NodeId targetNode)
+        {
+            return false;
+        }
+
+        byte[] peerSpki;
+        try
+        {
+            peerSpki = Convert.FromBase64String(peer.PeerPublicKeySpkiBase64);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
+        byte[] pairSecret = _accountService.DerivePairSecret(session, peerSpki);
+        var hashes = new List<string>(allAccepted.Count);
+        try
+        {
+            foreach (FriendEntry other in allAccepted)
+            {
+                if (other.PeerAuthorId == peer.PeerAuthorId || other.PeerAuthorId == session.Profile.AuthorId)
+                {
+                    continue;
+                }
+                hashes.Add(AccountCrypto.ComputeMutualFriendHashHex(pairSecret, dayIndex, other.PeerAuthorId));
+            }
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(pairSecret);
+        }
+
+        var unsigned = new MutualFriendSyncPacket(
+            PacketUuid: Guid.NewGuid(),
+            SenderAuthorId: session.Profile.AuthorId,
+            RecipientAuthorId: peer.PeerAuthorId,
+            SenderPublicKeySpkiBase64: session.Profile.PublicKeySpkiBase64,
+            SenderNodeId: transport.SelfId,
+            DayIndex: dayIndex,
+            SaltedFriendHashesHex: hashes,
+            SentAtUtc: nowUtc,
+            SignatureBase64: string.Empty);
+
+        byte[] sig = _accountService.SignData(session, unsigned.BuildSignableBytes());
+        MutualFriendSyncPacket signed = unsigned with { SignatureBase64 = Convert.ToBase64String(sig) };
+        var wire = new GroupWirePacket(
+            GroupWirePacketKind.MutualFriendSync,
+            StreamId: GroupMeshService.FriendStreamId,
+            MutualFriendSync: signed);
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(wire);
+
+        lock (_sync)
+        {
+            IReadOnlyList<AuthorId> existingMutuals = _mutualSyncByPeer.TryGetValue(peer.PeerAuthorId, out MutualFriendPeerState? prev)
+                ? prev.MutualFriendIds
+                : Array.Empty<AuthorId>();
+            _mutualSyncByPeer[peer.PeerAuthorId] = new MutualFriendPeerState(nowUtc, existingMutuals);
+        }
+
+        try
+        {
+            await transport.SendUniAsync(targetNode, bytes, ct: ct).ConfigureAwait(false);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task HandleIncomingMutualFriendSyncAsync(MutualFriendSyncPacket packet, CancellationToken ct = default)
+    {
+        AccountSession? session;
+        IMeshTransport? transport;
+        FriendEntry? senderEntry;
+        List<FriendEntry> allAccepted;
+        bool shouldReplySync = false;
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        long currentDay = now.ToUnixTimeSeconds() / 86400L;
+
+        if (Math.Abs(packet.DayIndex - currentDay) > 1)
+        {
+            LogEmitted?.Invoke($"[Friend] Ignored MutualFriendSync from {packet.SenderAuthorId}: dayIndex {packet.DayIndex} out of window.");
+            return;
+        }
+
+        lock (_sync)
+        {
+            session = _session;
+            transport = _transport;
+            if (session is null || _state is null)
+            {
+                return;
+            }
+
+            if (!FriendGraphEngine.TryVerifyMutualFriendSyncSignature(_state, packet, _accountService.VerifySignature, out string? error))
+            {
+                LogEmitted?.Invoke($"[Friend] Ignored MutualFriendSync: {error}");
+                return;
+            }
+
+            if (!_state.Entries.TryGetValue(packet.SenderAuthorId, out senderEntry) ||
+                senderEntry.Status != FriendStatus.Accepted)
+            {
+                return;
+            }
+
+            if (packet.SenderNodeId is NodeId sn && senderEntry.LastKnownNodeId != sn)
+            {
+                senderEntry = senderEntry with { LastKnownNodeId = sn };
+                _state.Entries[packet.SenderAuthorId] = senderEntry;
+            }
+
+            allAccepted = _state.GetAcceptedFriends().ToList();
+        }
+
+        byte[] peerSpki;
+        try
+        {
+            peerSpki = Convert.FromBase64String(packet.SenderPublicKeySpkiBase64);
+        }
+        catch (FormatException)
+        {
+            return;
+        }
+
+        var remoteHashSet = new HashSet<string>(packet.SaltedFriendHashesHex, StringComparer.OrdinalIgnoreCase);
+        var mutualIds = new List<AuthorId>();
+        byte[] pairSecret = _accountService.DerivePairSecret(session, peerSpki);
+        try
+        {
+            foreach (FriendEntry localFriend in allAccepted)
+            {
+                if (localFriend.PeerAuthorId == packet.SenderAuthorId || localFriend.PeerAuthorId == session.Profile.AuthorId)
+                {
+                    continue;
+                }
+                string expectedHash = AccountCrypto.ComputeMutualFriendHashHex(pairSecret, packet.DayIndex, localFriend.PeerAuthorId);
+                if (remoteHashSet.Contains(expectedHash))
+                {
+                    mutualIds.Add(localFriend.PeerAuthorId);
+                }
+            }
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(pairSecret);
+        }
+
+        lock (_sync)
+        {
+            DateTimeOffset prevSync = _mutualSyncByPeer.TryGetValue(packet.SenderAuthorId, out MutualFriendPeerState? prev)
+                ? prev.LastSyncedUtc
+                : DateTimeOffset.MinValue;
+            shouldReplySync = transport is not null && now - prevSync >= DefaultMutualSyncInterval;
+            _mutualSyncByPeer[packet.SenderAuthorId] = new MutualFriendPeerState(
+                prevSync == DateTimeOffset.MinValue ? DateTimeOffset.MinValue : prevSync,
+                mutualIds);
+        }
+
+        if (shouldReplySync && transport is not null && senderEntry is not null)
+        {
+            await SendMutualFriendSyncToPeerAsync(session, transport, senderEntry, allAccepted, currentDay, now, ct).ConfigureAwait(false);
+        }
+
+        await SaveToVaultAsync(session, ct).ConfigureAwait(false);
+        LogEmitted?.Invoke($"[Friend] Synced {mutualIds.Count} mutual friend(s) with {senderEntry?.DisplayName ?? packet.SenderAuthorId.Value}.");
+    }
+
     private async Task SaveToVaultAsync(AccountSession session, CancellationToken ct)
     {
         PersistedFriendVault snapshot;
@@ -1167,7 +1443,11 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 MaxLogicalClock: state.MaxLogicalClock,
                 RestrictDmsToFriends: _restrictDmsToFriends,
                 Entries: state.Entries.Values.ToList(),
-                PendingOutbound: _pendingOutbound.ToList());
+                PendingOutbound: _pendingOutbound.ToList(),
+                MutualFriendSyncState: _mutualSyncByPeer.ToDictionary(
+                    static kv => kv.Key.Value,
+                    static kv => kv.Value,
+                    StringComparer.Ordinal));
         }
 
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, JsonOptions);

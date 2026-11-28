@@ -160,6 +160,42 @@ public sealed record FriendPacketAck(
 }
 
 /// <summary>
+/// Signed daily private mutual-friend sync packet carrying ECDH-salted daily HMAC hashes of accepted friends.
+/// </summary>
+public sealed record MutualFriendSyncPacket(
+    Guid PacketUuid,
+    AuthorId SenderAuthorId,
+    AuthorId RecipientAuthorId,
+    string SenderPublicKeySpkiBase64,
+    NodeId? SenderNodeId,
+    long DayIndex,
+    IReadOnlyList<string> SaltedFriendHashesHex,
+    DateTimeOffset SentAtUtc,
+    string SignatureBase64)
+{
+    public byte[] BuildSignableBytes()
+    {
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true);
+        bw.Write("WHISPERNET_MUTUAL_FRIEND_SYNC_V1");
+        bw.Write(PacketUuid.ToByteArray());
+        bw.Write(SenderAuthorId.Value);
+        bw.Write(RecipientAuthorId.Value);
+        bw.Write(SenderPublicKeySpkiBase64);
+        bw.Write(SenderNodeId?.Value ?? string.Empty);
+        bw.Write(DayIndex);
+        bw.Write(SaltedFriendHashesHex.Count);
+        foreach (string h in SaltedFriendHashesHex)
+        {
+            bw.Write(h);
+        }
+        bw.Write(SentAtUtc.ToUnixTimeMilliseconds());
+        bw.Flush();
+        return ms.ToArray();
+    }
+}
+
+/// <summary>
 /// Out-of-band friend invitation payload encoded inside <c>whispernet://friend/...</c> links.
 /// </summary>
 public sealed record FriendInvitationData(

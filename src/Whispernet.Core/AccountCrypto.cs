@@ -102,6 +102,19 @@ public static class AccountCrypto
         return Convert.ToHexStringLower(mac);
     }
 
+    public static string ComputeMutualFriendHashHex(ReadOnlySpan<byte> pairSecret, long dayIndex, AuthorId friendAuthorId)
+    {
+        byte[] idBytes = System.Text.Encoding.UTF8.GetBytes(friendAuthorId.Value);
+        ReadOnlySpan<byte> prefix = "WHISPERNET_MUTUAL_FRIEND_V1"u8;
+        byte[] input = new byte[prefix.Length + 8 + idBytes.Length];
+        prefix.CopyTo(input);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(input.AsSpan(prefix.Length, 8), dayIndex);
+        idBytes.CopyTo(input, prefix.Length + 8);
+        Span<byte> mac = stackalloc byte[32];
+        HMACSHA256.HashData(pairSecret, input, mac);
+        return Convert.ToHexStringLower(mac);
+    }
+
     public static byte[] DeriveDirectMessageKey(ReadOnlySpan<byte> pairSecret)
     {
         byte[] key = new byte[KeySizeBytes];

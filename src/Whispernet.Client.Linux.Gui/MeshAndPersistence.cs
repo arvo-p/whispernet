@@ -846,6 +846,7 @@ public sealed partial class WhispernetGuiWindow
             };
             _directMesh.FriendRemoveReceived += pkt => _ = _friendService.HandleIncomingFriendRemoveAsync(pkt);
             _directMesh.FriendPacketAckReceived += pkt => _ = _friendService.HandleIncomingFriendPacketAckAsync(pkt);
+            _directMesh.MutualFriendSyncReceived += pkt => _ = _friendService.HandleIncomingMutualFriendSyncAsync(pkt);
             _directMesh.DagSyncBatchReceived += batch =>
             {
                 if (batch.SenderNodeId is NodeId senderNode)
@@ -1123,6 +1124,7 @@ public sealed partial class WhispernetGuiWindow
         _uiDirty = true;
         _dmService?.RecordPeerActivity(null, nodeId, seenAtUtc);
         _ = _friendService.FlushPendingOutboundAsync(nodeId);
+        _ = _friendService.SyncMutualFriendsIfDueAsync(nodeId);
     }
 
     private void AddSystemChatMessage(string groupId, string authorName, string content)

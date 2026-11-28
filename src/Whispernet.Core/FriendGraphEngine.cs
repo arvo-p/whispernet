@@ -310,6 +310,31 @@ public static class FriendGraphEngine
             out error);
     }
 
+    public static bool TryVerifyMutualFriendSyncSignature(
+        FriendGraphState state,
+        MutualFriendSyncPacket packet,
+        GroupGovernanceEngine.SignatureVerifier verifySignature,
+        out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(packet);
+        ArgumentNullException.ThrowIfNull(verifySignature);
+
+        if (packet.RecipientAuthorId != state.SelfAuthorId)
+        {
+            error = "MutualFriendSyncPacket is not addressed to this account.";
+            return false;
+        }
+
+        return TryVerifyPacketSignature(
+            packet.SenderAuthorId,
+            packet.SenderPublicKeySpkiBase64,
+            packet.BuildSignableBytes(),
+            packet.SignatureBase64,
+            verifySignature,
+            out error);
+    }
+
     public static IReadOnlyList<AuthorId> PruneExpiredPendingOutgoing(
         FriendGraphState state,
         DateTimeOffset nowUtc,
