@@ -65,6 +65,8 @@ public static class CausalDagEngine
     public const int HashSizeBytes = 32;
     public const int MaxParents = 15;
     public const int DefaultSyncBatchSize = 500;
+    public const int DefaultMaxSyncMessages = 5000;
+    public static readonly TimeSpan DefaultMaxSyncAge = TimeSpan.FromDays(30);
 
     public delegate bool SignatureVerifier(
         ReadOnlySpan<byte> authorPublicKeySpki,
@@ -117,9 +119,20 @@ public static class CausalDagEngine
     public static IReadOnlyList<TEvent> ComputeMissingTopologicalSlice<TEvent>(
         CausalDagState<TEvent> state,
         IEnumerable<string> remoteHeadIds) where TEvent : class, ICausalEvent
+        => ComputeMissingTopologicalSlice(state, remoteHeadIds, maxMessages: null, minTimestampMs: null);
+
+    public static IReadOnlyList<TEvent> ComputeMissingTopologicalSlice<TEvent>(
+        CausalDagState<TEvent> state,
+        IEnumerable<string> remoteHeadIds,
+        int? maxMessages,
+        ulong? minTimestampMs = null) where TEvent : class, ICausalEvent
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(remoteHeadIds);
+        if (maxMessages is <= 0)
+        {
+            return Array.Empty<TEvent>();
+        }
 
         var knownByRemote = new HashSet<string>(StringComparer.Ordinal);
         var stack = new Stack<string>();
@@ -150,15 +163,29 @@ public static class CausalDagEngine
             }
         }
 
+        // Walk newest -> oldest so maxMessages retains the most recent tail, then reverse to restore causal order
         var slice = new List<TEvent>();
-        foreach (TEvent evt in state.SortedHistory)
+        for (int i = state.SortedHistory.Count - 1; i >= 0; i--)
         {
-            if (!knownByRemote.Contains(evt.EventIdHex))
+            TEvent evt = state.SortedHistory[i];
+            if (knownByRemote.Contains(evt.EventIdHex))
             {
-                slice.Add(evt);
+                continue;
+            }
+
+            if (minTimestampMs is ulong minTs && evt.TimestampMs < minTs)
+            {
+                continue;
+            }
+
+            slice.Add(evt);
+            if (maxMessages is int limit && slice.Count >= limit)
+            {
+                break;
             }
         }
 
+        slice.Reverse();
         return slice;
     }
 
@@ -167,7 +194,8 @@ public static class CausalDagEngine
     /// </summary>
     public static IReadOnlyList<IReadOnlyList<TEvent>> ChunkTopologicalSlice<TEvent>(
         IReadOnlyList<TEvent> slice,
-        int batchSize = DefaultSyncBatchSize)
+        int batchSize = DefaultSyncBatchSize,
+        bool newestFirst = false)
     {
         ArgumentNullException.ThrowIfNull(slice);
         if (batchSize <= 0)
@@ -181,15 +209,32 @@ public static class CausalDagEngine
         }
 
         var batches = new List<IReadOnlyList<TEvent>>((slice.Count + batchSize - 1) / batchSize);
-        for (int i = 0; i < slice.Count; i += batchSize)
+        if (newestFirst)
         {
-            int count = Math.Min(batchSize, slice.Count - i);
-            var batch = new List<TEvent>(count);
-            for (int j = 0; j < count; j++)
+            for (int end = slice.Count; end > 0; end -= batchSize)
             {
-                batch.Add(slice[i + j]);
+                int start = Math.Max(0, end - batchSize);
+                int count = end - start;
+                var batch = new List<TEvent>(count);
+                for (int j = start; j < end; j++)
+                {
+                    batch.Add(slice[j]);
+                }
+                batches.Add(batch);
             }
-            batches.Add(batch);
+        }
+        else
+        {
+            for (int i = 0; i < slice.Count; i += batchSize)
+            {
+                int count = Math.Min(batchSize, slice.Count - i);
+                var batch = new List<TEvent>(count);
+                for (int j = 0; j < count; j++)
+                {
+                    batch.Add(slice[i + j]);
+                }
+                batches.Add(batch);
+            }
         }
 
         return batches;

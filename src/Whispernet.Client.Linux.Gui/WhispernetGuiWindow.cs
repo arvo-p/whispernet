@@ -125,6 +125,7 @@ public sealed partial class WhispernetGuiWindow
     private readonly List<GuiLogEntry> _logs = new();
     private readonly Dictionary<NodeId, GuiPeerStatus> _peers = new();
     private readonly Dictionary<string, string> _groupTitles = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _lastOpenedChannelByGroup = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ChatRoomDagState> _roomDags = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GroupGovernanceState> _governedGroups = new(StringComparer.Ordinal);
     private readonly Dictionary<AuthorId, string> _knownAuthorNames = new();
@@ -145,7 +146,7 @@ public sealed partial class WhispernetGuiWindow
     private string _boundAlpn = "/whispernet/direct/1";
 
     private string _activeGroupId = "general";
-    private string _activeGroupTitle = "General Mesh";
+    private string _activeGroupTitle = "Whisper Home";
     private string _activeChannelId = "general";
     private string _activeChannelName = "general";
     private GuiChannelTab _activeTab = GuiChannelTab.GeneralChat;
@@ -214,6 +215,7 @@ public sealed partial class WhispernetGuiWindow
     private Label? _statusBannerLabel;
     private StackPanel? _feedItemsStack;
     private ScrollViewer? _feedScrollViewer;
+    private Border? _bottomComposerBorder;
     private TextBox? _chatInputBox;
     private Button? _sendBtn;
 
@@ -259,9 +261,14 @@ public sealed partial class WhispernetGuiWindow
             }
             _uiDirty = true;
         };
-        _friendService.FriendsChanged += () => _uiDirty = true;
+        _friendService.FriendsChanged += () =>
+        {
+            SyncFriendNamesToKnownAuthors();
+            _uiDirty = true;
+        };
         _friendService.FriendRequestsChanged += () =>
         {
+            SyncFriendNamesToKnownAuthors();
             foreach (FriendEntry req in _friendService.GetIncomingRequests())
             {
                 if (_notifiedIncomingFriendIds.Add(req.PeerAuthorId))
@@ -591,6 +598,13 @@ public sealed partial class WhispernetGuiWindow
             _meshToggleBtn?.Content("Start").Background(ColGreen);
         }
 
+        bool showComposer = (_activeTab == GuiChannelTab.DirectMessage && _activeDmPeerId is not null) ||
+                            (activeGov is not null && _activeTab == GuiChannelTab.GeneralChat);
+        if (_bottomComposerBorder is not null)
+        {
+            _bottomComposerBorder.IsVisible = showComposer;
+        }
+
         bool canSend = isDaemonConnected && !_facade.IsComposerBlocked;
         if (_chatInputBox is not null)
         {
@@ -721,10 +735,18 @@ public sealed partial class WhispernetGuiWindow
         }
         else if (_activeTab == GuiChannelTab.GeneralChat)
         {
-            string displayCh = activeGov is not null ? activeChName : Slugify(activeTitle);
-            _channelTopTitleLabel?.Text($"# {displayCh}");
-            _channelTopTopicLabel?.Text($"GroupId: {ShortId(activeGid)} · ChannelId: {ShortId(activeChId)} · Lamport L={maxClock} · Heads={headCount}");
-            RebuildChatFeed(roomMessages);
+            if (activeGov is null)
+            {
+                _channelTopTitleLabel?.Text("Whisper Home");
+                _channelTopTopicLabel?.Text("Select a Direct Message or a Group to start chatting");
+                RebuildHomeWelcomeFeed(session);
+            }
+            else
+            {
+                _channelTopTitleLabel?.Text($"# {activeChName}");
+                _channelTopTopicLabel?.Text($"GroupId: {ShortId(activeGid)} · ChannelId: {ShortId(activeChId)} · Lamport L={maxClock} · Heads={headCount}");
+                RebuildChatFeed(roomMessages);
+            }
         }
         else if (_activeTab == GuiChannelTab.GovernanceLog)
         {
@@ -743,6 +765,25 @@ public sealed partial class WhispernetGuiWindow
 
         // 4. Colonne droite : Demandes d'admission, Membres CRDT, Pairs Iroh (ou Friends en mode Home)
         RebuildRightSidebar(activeGov, groups, session, recentPeers);
+    }
+
+    private void SyncFriendNamesToKnownAuthors()
+    {
+        IEnumerable<FriendEntry> allEntries = _friendService.GetAcceptedFriends()
+            .Concat(_friendService.GetIncomingRequests())
+            .Concat(_friendService.GetOutgoingRequests());
+
+        lock (_stateLock)
+        {
+            foreach (FriendEntry entry in allEntries)
+            {
+                if (!string.IsNullOrWhiteSpace(entry.DisplayName) &&
+                    entry.DisplayName != entry.PeerAuthorId.Value)
+                {
+                    _knownAuthorNames[entry.PeerAuthorId] = entry.DisplayName;
+                }
+            }
+        }
     }
 
     private void OpenDirectMessageChat(AuthorId peerId, string peerName)

@@ -194,13 +194,18 @@ public sealed partial class WhispernetGuiWindow
             _activeGroupId = groupId;
             _activeGroupTitle = title;
             _groupTitles[groupId] = title;
+            _activeDmPeerId = null;
+            _activeTab = GuiChannelTab.GeneralChat;
             if (_governedGroups.TryGetValue(groupId, out gov))
             {
                 IReadOnlyList<GroupChannel> channels = gov.CurrentManifest.GetEffectiveChannels();
-                GroupChannel selected = channels.FirstOrDefault(c => c.ChannelId.Value.Equals(_activeChannelId, StringComparison.OrdinalIgnoreCase))
-                    ?? channels[0];
+                GroupChannel? selected = _lastOpenedChannelByGroup.TryGetValue(groupId, out string? lastChId)
+                    ? channels.FirstOrDefault(c => c.ChannelId.Value.Equals(lastChId, StringComparison.OrdinalIgnoreCase))
+                    : null;
+                selected ??= channels[0];
                 _activeChannelId = selected.ChannelId.Value;
                 _activeChannelName = selected.Name;
+                _lastOpenedChannelByGroup[groupId] = selected.ChannelId.Value;
             }
             else
             {
@@ -209,7 +214,15 @@ public sealed partial class WhispernetGuiWindow
                 _activeChannelName = ChannelId.DefaultGeneralName;
             }
         }
-        SetStatus($"Switched to room '{title}' (#{_activeChannelName}).");
+        if (gov is not null)
+        {
+            TriggerBackgroundGroupSync(gov);
+            SetStatus($"Switched to room '{title}' (#{_activeChannelName}).");
+        }
+        else
+        {
+            SetStatus("Switched to Whisper Home.");
+        }
         _uiDirty = true;
     }
 
@@ -220,6 +233,8 @@ public sealed partial class WhispernetGuiWindow
         {
             _activeChannelId = channelId;
             _activeChannelName = channelName;
+            _lastOpenedChannelByGroup[_activeGroupId] = channelId;
+            _activeDmPeerId = null;
             _activeTab = GuiChannelTab.GeneralChat;
             _governedGroups.TryGetValue(_activeGroupId, out gov);
         }

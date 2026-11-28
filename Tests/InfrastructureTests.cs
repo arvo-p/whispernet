@@ -28,6 +28,7 @@ public static class InfrastructureTests
         RunTest("1.9 FriendGraphEngine (Request/Accept/Reject/Remove + Mutual + Security)", TestFriendGraphEngineProtocol);
         RunTest("1.10 NotificationEvaluator (Head-Only vs Middle-of-History DAG & DM)", TestNotificationHeadVsMiddleHistory);
         RunTest("1.11 HashcashRateLimiter (Memory-Hard PoW + Exponential Difficulty + InvalidSig)", TestHashcashMemoryHardAndExponentialDifficulty);
+        RunTest("1.12 CausalDagEngine (5000-Msg / 30-Day Sync Cap & Newest-First Batching)", TestBoundedDagResyncNewestFirst);
 
         // Niveau 2 : Intégration SQLite réelle et Comptes chiffrés (.App)
         await RunTestAsync("2.1 SqlitePeerCacheRepository (CRUD + Ordre + Purge)", TestSqlitePeerCacheRepositoryAsync);
@@ -1851,6 +1852,68 @@ public static class InfrastructureTests
                 try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
+    }
+
+    private static void TestBoundedDagResyncNewestFirst()
+    {
+        Assert(CausalDagEngine.DefaultMaxSyncMessages == 5000, "DefaultMaxSyncMessages must be 5000.");
+        Assert(CausalDagEngine.DefaultMaxSyncAge == TimeSpan.FromDays(30), "DefaultMaxSyncAge must be 30 days.");
+
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        byte[] spki = key.ExportSubjectPublicKeyInfo();
+        byte[] roomId = new byte[32];
+        roomId[0] = 0x42;
+
+        var dag = new ChatRoomDagState(roomId);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        ulong cutoffMs = (ulong)(now - TimeSpan.FromDays(30)).ToUnixTimeMilliseconds();
+
+        static bool VerifySig(ReadOnlySpan<byte> pk, ReadOnlySpan<byte> data, ReadOnlySpan<byte> sig)
+        {
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(pk, out _);
+            return ecdsa.VerifyData(data, sig, HashAlgorithmName.SHA256);
+        }
+
+        // 3 old events (>30 days ago) + 7 recent events (within 30 days)
+        for (int i = 0; i < 10; i++)
+        {
+            (IReadOnlyList<byte[]> parents, ulong clock) = CausalDagEngine.PrepareNextEventCausalContext(dag);
+            ulong tsMs = i < 3
+                ? (ulong)(now - TimeSpan.FromDays(40 - i)).ToUnixTimeMilliseconds()
+                : (ulong)(now - TimeSpan.FromMinutes(10 - i)).ToUnixTimeMilliseconds();
+            byte[] payload = System.Text.Encoding.UTF8.GetBytes($"msg-{i}");
+            byte[] evtId = ChatEvent.ComputeEventId(parents, payload);
+            byte[] signable = ChatEvent.BuildSignableBytes(evtId, roomId, spki, parents, clock, tsMs, payload);
+            byte[] sig = key.SignData(signable, HashAlgorithmName.SHA256);
+            var evt = new ChatEvent(evtId, roomId, spki, parents, clock, tsMs, payload, sig);
+            Assert(CausalDagEngine.TryIngestEvent(dag, evt, VerifySig, out string? err), $"Insert failed: {err}");
+        }
+
+        // Cap to maxMessages=5 and 30 days -> must return msg-5..msg-9 in causal order
+        IReadOnlyList<ChatEvent> slice = CausalDagEngine.ComputeMissingTopologicalSlice(
+            dag, Array.Empty<string>(), maxMessages: 5, minTimestampMs: cutoffMs);
+        Assert(slice.Count == 5, $"Expected 5 events in bounded slice, got {slice.Count}.");
+        Assert(slice[0].LogicalClock == 6 && slice[4].LogicalClock == 10, "Slice must keep the 5 newest events in causal order.");
+
+        // Chunk newest-first (batchSize=2) -> batch 0 has [msg-8, msg-9], batch 1 has [msg-6, msg-7], batch 2 has [msg-5]
+        IReadOnlyList<IReadOnlyList<ChatEvent>> batches = CausalDagEngine.ChunkTopologicalSlice(slice, batchSize: 2, newestFirst: true);
+        Assert(batches.Count == 3, $"Expected 3 batches, got {batches.Count}.");
+        Assert(batches[0].Count == 2 && batches[0][0].LogicalClock == 9 && batches[0][1].LogicalClock == 10, "Batch 0 must contain newest events.");
+        Assert(batches[2].Count == 1 && batches[2][0].LogicalClock == 6, "Last batch must contain oldest retained event.");
+
+        // Ingest newest-first on an empty DAG (msg-8's parent msg-7 is not present until batch 1)
+        var targetDag = new ChatRoomDagState(roomId);
+        foreach (IReadOnlyList<ChatEvent> batch in batches)
+        {
+            Assert(CausalDagEngine.TryIngestBatch(targetDag, batch, VerifySig, out string? err),
+                $"Newest-first batch ingest failed: {err}");
+        }
+        Assert(targetDag.SortedHistory.Count == 5, "Target DAG must contain all 5 events.");
+        Assert(targetDag.SortedHistory[0].LogicalClock == 6 && targetDag.SortedHistory[4].LogicalClock == 10,
+            "Target DAG must sort backfilled events in causal order.");
+        Assert(targetDag.HeadIds.Count == 1 && targetDag.HeadIds.Contains(slice[4].EventIdHex),
+            "Target DAG HeadIds must converge to the newest head.");
     }
 
     public static async Task TestTwoDaemonsFriendAndGroupSyncAsync()

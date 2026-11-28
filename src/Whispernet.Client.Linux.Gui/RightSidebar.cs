@@ -272,7 +272,7 @@ public sealed partial class WhispernetGuiWindow
         }
 
         _rightTabMembersBtn?
-            .Content(isHomeMode ? "Friends" : "Members & Peers")
+            .Content(isHomeMode ? "Contacts" : "Members & Peers")
             .Background(_activeRightTab == RightSidebarTab.Members ? ColChannelActive : ColChannelInactive)
             .Foreground(_activeRightTab == RightSidebarTab.Members ? ColTextHeader : ColTextMuted);
 

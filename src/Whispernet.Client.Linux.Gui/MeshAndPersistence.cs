@@ -819,7 +819,14 @@ public sealed partial class WhispernetGuiWindow
                 {
                     localDag = GetOrCreateRoomDagLocked(chKey, Convert.FromHexString(chKey));
                 }
-                _ = _directMesh.StreamTopologicalSliceAsync(req.RequesterNodeId, req.GroupId, localDag, req.KnownHeadIds, channelId: new ChannelId(chKey));
+                _ = _directMesh.StreamTopologicalSliceAsync(
+                    req.RequesterNodeId,
+                    req.GroupId,
+                    localDag,
+                    req.KnownHeadIds,
+                    channelId: new ChannelId(chKey),
+                    maxMessages: req.MaxMessages,
+                    sinceTimestampMs: req.SinceTimestampMs);
             };
             _directMesh.FriendRequestReceived += pkt =>
             {

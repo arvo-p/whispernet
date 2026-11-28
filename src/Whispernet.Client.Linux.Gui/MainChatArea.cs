@@ -38,32 +38,6 @@ public sealed partial class WhispernetGuiWindow
                             .Horizontal()
                             .Spacing(8)
                             .Children(
-                                new Button()
-                                    .Content("Sync DAG (0x02)")
-                                    .Background(ColButtonGray)
-                                    .Foreground(ColTextHeader)
-                                    .FontSize(11)
-                                    .Bold()
-                                    .CornerRadius(5)
-                                    .Padding(8, 4)
-                                    .OnClick(() => _ = HandleManualDagSyncAsync()),
-                                new Button()
-                                    .Content("Compact Log")
-                                    .Background(ColButtonGray)
-                                    .Foreground(ColTextHeader)
-                                    .FontSize(11)
-                                    .CornerRadius(5)
-                                    .Padding(8, 4)
-                                    .OnClick(() => _ = ExecuteSlashCommandAsync("mod compact 50")),
-                                new Button()
-                                    .Content("Terminate Group")
-                                    .Background(ColRed)
-                                    .Foreground(ColTextHeader)
-                                    .FontSize(11)
-                                    .Bold()
-                                    .CornerRadius(5)
-                                    .Padding(8, 4)
-                                    .OnClick(() => _ = ExecuteSlashCommandAsync("group terminate"))
                             )
                             .DockRight(),
                         new StackPanel()
@@ -121,7 +95,7 @@ public sealed partial class WhispernetGuiWindow
             .DockRight()
             .OnClick(() => _ = SubmitChatInputAsync());
 
-        var bottomComposer = new Border()
+        _bottomComposerBorder = new Border()
             .Background(ColChatBg)
             .Padding(16, 12)
             .Child(
@@ -152,8 +126,38 @@ public sealed partial class WhispernetGuiWindow
             .Background(ColChatBg)
             .Child(
                 new DockPanel()
-                    .Children(topChannelBar, statusStrip, bottomComposer, _feedScrollViewer)
+                    .Children(topChannelBar, statusStrip, _bottomComposerBorder, _feedScrollViewer)
             );
+    }
+
+    private void RebuildHomeWelcomeFeed(AccountSession? session)
+    {
+        if (_feedItemsStack is null)
+        {
+            return;
+        }
+
+        _feedItemsStack.Clear();
+        string greeting = session is not null ? $"Welcome to Whisper Home, {session.Profile.Username}" : "Whisper Home";
+        _feedItemsStack.Add(
+            new Border()
+                .Background(ColSidebar)
+                .CornerRadius(8)
+                .Padding(18)
+                .Child(
+                    new StackPanel()
+                        .Vertical()
+                        .Spacing(6)
+                        .Children(
+                            new Label().Text(greeting).FontSize(16).Bold().Foreground(ColTextHeader),
+                            new Label()
+                                .Text("Select a Direct Message from the left sidebar, add or accept friends on the right, or click a Group on the left rail.")
+                                .FontSize(12)
+                                .Foreground(ColTextMuted)
+                                .TextWrapping(TextWrapping.Wrap)
+                        )
+                )
+        );
     }
 
     // 4. COLONNE DROITE (272px) — MEMBRES, MODÉRATION & PAIRS IROH EN LIGNE

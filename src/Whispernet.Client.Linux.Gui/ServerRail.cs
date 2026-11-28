@@ -25,7 +25,7 @@ public sealed partial class WhispernetGuiWindow
             .FontSize(18)
             .Bold()
             .CornerRadius(16)
-            .ToolTip("Whisper Home (Direct Messages)")
+            .ToolTip("Whisper Home")
             .OnClick(() => SwitchActiveGroup("general", "Whisper Home"));
 
         var divider = new Border()

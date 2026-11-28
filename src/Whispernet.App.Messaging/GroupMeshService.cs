@@ -57,7 +57,9 @@ public sealed record ChatDagSyncRequest(
     GroupId GroupId,
     NodeId RequesterNodeId,
     IReadOnlyList<string> KnownHeadIds,
-    ChannelId? ChannelId = null);
+    ChannelId? ChannelId = null,
+    int? MaxMessages = null,
+    ulong? SinceTimestampMs = null);
 
 public sealed record ChatDagSyncBatch(
     GroupId GroupId,
@@ -618,11 +620,25 @@ public sealed class GroupMeshService
         GroupId groupId,
         ChatRoomDagState localDag,
         CancellationToken ct = default,
-        ChannelId? channelId = null)
+        ChannelId? channelId = null,
+        int maxMessages = CausalDagEngine.DefaultMaxSyncMessages,
+        TimeSpan? maxAge = null)
     {
         ArgumentNullException.ThrowIfNull(localDag);
         ChannelId effectiveChannel = channelId ?? new ChannelId(localDag.RoomIdHex);
-        var req = new ChatDagSyncRequest(groupId, _transport.SelfId, localDag.HeadIds.ToList(), effectiveChannel);
+        int clampedMax = Math.Clamp(maxMessages, 1, CausalDagEngine.DefaultMaxSyncMessages);
+        TimeSpan effectiveAge = maxAge is { TotalMilliseconds: > 0 } age && age <= CausalDagEngine.DefaultMaxSyncAge
+            ? age
+            : CausalDagEngine.DefaultMaxSyncAge;
+        ulong sinceMs = (ulong)Math.Max(0, (DateTimeOffset.UtcNow - effectiveAge).ToUnixTimeMilliseconds());
+
+        var req = new ChatDagSyncRequest(
+            groupId,
+            _transport.SelfId,
+            localDag.HeadIds.ToList(),
+            effectiveChannel,
+            clampedMax,
+            sinceMs);
         var packet = new GroupWirePacket(
             GroupWirePacketKind.DagSyncRequest,
             DagSyncRequest: req,
@@ -632,8 +648,8 @@ public sealed class GroupMeshService
     }
 
     /// <summary>
-    /// Calcule la tranche topologique manquante entre les têtes distantes et les têtes locales,
-    /// puis la diffuse par lots (500 événements par lot par défaut) sur le flux 0x02.
+    /// Calcule la tranche topologique manquante entre les têtes distantes et les têtes locales
+    /// (bornée à 5000 messages et 30 jours max), puis la diffuse par lots (du plus récent au plus ancien par défaut) sur le flux 0x02.
     /// </summary>
     public async Task<int> StreamTopologicalSliceAsync(
         NodeId targetPeer,
@@ -642,12 +658,25 @@ public sealed class GroupMeshService
         IReadOnlyList<string> remoteHeadIds,
         int batchSize = CausalDagEngine.DefaultSyncBatchSize,
         CancellationToken ct = default,
-        ChannelId? channelId = null)
+        ChannelId? channelId = null,
+        int? maxMessages = null,
+        ulong? sinceTimestampMs = null,
+        bool newestFirst = true)
     {
         ArgumentNullException.ThrowIfNull(localDag);
         ChannelId effectiveChannel = channelId ?? new ChannelId(localDag.RoomIdHex);
-        IReadOnlyList<ChatEvent> slice = CausalDagEngine.ComputeMissingTopologicalSlice(localDag, remoteHeadIds);
-        IReadOnlyList<IReadOnlyList<ChatEvent>> batches = CausalDagEngine.ChunkTopologicalSlice(slice, batchSize);
+        int effectiveMax = Math.Clamp(maxMessages ?? CausalDagEngine.DefaultMaxSyncMessages, 1, CausalDagEngine.DefaultMaxSyncMessages);
+        ulong minAllowedSinceMs = (ulong)Math.Max(0, (DateTimeOffset.UtcNow - CausalDagEngine.DefaultMaxSyncAge).ToUnixTimeMilliseconds());
+        ulong effectiveSinceMs = sinceTimestampMs is ulong reqSince
+            ? Math.Max(reqSince, minAllowedSinceMs)
+            : minAllowedSinceMs;
+
+        IReadOnlyList<ChatEvent> slice = CausalDagEngine.ComputeMissingTopologicalSlice(
+            localDag,
+            remoteHeadIds,
+            effectiveMax,
+            effectiveSinceMs);
+        IReadOnlyList<IReadOnlyList<ChatEvent>> batches = CausalDagEngine.ChunkTopologicalSlice(slice, batchSize, newestFirst);
 
         for (int i = 0; i < batches.Count; i++)
         {
