@@ -37,6 +37,7 @@ public static class InfrastructureTests
         await RunTestAsync("2.5 FriendService (Vault Persistence + Friend Link + DM Policy)", TestFriendServiceVaultAndPolicyAsync);
         await RunTestAsync("2.6 WhispernetClientFacade (Account, Links & Notifications)", TestFacadeAndLinksNotificationsAsync);
         await RunTestAsync("2.7 WhispernetClientFacade (Composer Block While Solving Hashcash)", TestFacadeComposerBlockWhileSolvingHashcashAsync);
+        await RunTestAsync("2.8 FriendService (Retry Timer + Request/Response ACK + 7-Day TTL)", TestFriendRetryAckAndTtlAsync);
 
         // Niveau 3 : Réseau réel Iroh QUIC + Mainline DHT (par NodeId seul)
         await RunTestAsync("3.1 Iroh QUIC + Discovery All (GroupMeshService 1-to-1)", TestRealIrohMainlineDhtDirectMessagingAsync);
@@ -1430,6 +1431,133 @@ public static class InfrastructureTests
         mutualState.Entries[aliceId] = new FriendEntry(aliceId, aliceSpkiB64, "Alice", null, FriendStatus.PendingOutgoing, 1, DateTimeOffset.UtcNow);
         Assert(FriendGraphEngine.TryApplyIncomingRequest(mutualState, reqSigned, VerifySig, out bool mutualAccepted, out err), $"Mutual request failed: {err}");
         Assert(mutualAccepted && mutualState.IsFriend(aliceId), "Simultaneous mutual request should auto-promote to Accepted.");
+    }
+
+    private sealed class ToggleableMeshTransport : IMeshTransport
+    {
+        private readonly Dictionary<NodeId, ToggleableMeshTransport> _bus;
+        private Action<byte[]>? _onPacket;
+        public NodeId SelfId { get; }
+        public string SelfTicket => $"ticket-{SelfId.Value}";
+        public bool Online { get; set; } = true;
+
+        public ToggleableMeshTransport(NodeId selfId, Dictionary<NodeId, ToggleableMeshTransport> bus)
+        {
+            SelfId = selfId;
+            _bus = bus;
+            bus[selfId] = this;
+        }
+
+        public bool HasActiveConnection(NodeId target) => _bus.TryGetValue(target, out ToggleableMeshTransport? peer) && peer.Online;
+        public Task<bool> ConnectSmartAsync(NodeId target, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default)
+            => Task.FromResult(HasActiveConnection(target));
+        public void StartAcceptLoop(Action<byte[]> onPayloadReceived, CancellationToken ct) => _onPacket = onPayloadReceived;
+        public void CloseConnection(NodeId target) { }
+        public Task SendUniAsync(NodeId target, byte[] payload, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default)
+        {
+            if (!Online || !_bus.TryGetValue(target, out ToggleableMeshTransport? peer) || !peer.Online)
+            {
+                throw new InvalidOperationException($"Peer {target} is offline.");
+            }
+            peer._onPacket?.Invoke(payload);
+            return Task.CompletedTask;
+        }
+        public Task<IReadOnlyList<byte[]>> RegisterWatchTagsAsync(AuthorId authorId, IReadOnlyList<string> blindTagsHex, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<byte[]>>(Array.Empty<byte[]>());
+        public Task SubscribeGroupAsync(GroupId groupId, IEnumerable<NodeId> knownPeers, CancellationToken ct = default) => Task.CompletedTask;
+        public void Dispose() { }
+    }
+
+    private static async Task TestFriendRetryAckAndTtlAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_friend_ack_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            // Use separate storage roots so [TEST-ONLY] same-daemon filesystem loopback does not short-circuit network delivery
+            var acctAlice = new AccountService(Path.Combine(tempRoot, "alice"));
+            var acctBob = new AccountService(Path.Combine(tempRoot, "bob"));
+            AccountProfile profAlice = await acctAlice.CreateAccountAsync("Alice", null);
+            AccountProfile profBob = await acctBob.CreateAccountAsync("Bob", null);
+            using AccountSession sessAlice = await acctAlice.UnlockAccountAsync(profAlice.AuthorId, null);
+            using AccountSession sessBob = await acctBob.UnlockAccountAsync(profBob.AuthorId, null);
+
+            var bus = new Dictionary<NodeId, ToggleableMeshTransport>();
+            var nodeAlice = new NodeId("node-alice");
+            var nodeBob = new NodeId("node-bob");
+            using var transAlice = new ToggleableMeshTransport(nodeAlice, bus);
+            using var transBob = new ToggleableMeshTransport(nodeBob, bus) { Online = false };
+            var meshAlice = new GroupMeshService(transAlice);
+            var meshBob = new GroupMeshService(transBob);
+            transAlice.StartAcceptLoop(meshAlice.HandleIncomingPayload, CancellationToken.None);
+            transBob.StartAcceptLoop(meshBob.HandleIncomingPayload, CancellationToken.None);
+
+            using var friendAlice = new FriendService(acctAlice, retryInterval: TimeSpan.FromMilliseconds(60), pendingLifetime: TimeSpan.FromDays(7));
+            using var friendBob = new FriendService(acctBob, retryInterval: TimeSpan.FromMilliseconds(60), pendingLifetime: TimeSpan.FromDays(7));
+            await friendAlice.LoadFromVaultAsync(sessAlice);
+            await friendBob.LoadFromVaultAsync(sessBob);
+
+            meshAlice.FriendRequestReceived += pkt => _ = friendAlice.HandleIncomingFriendRequestAsync(pkt);
+            meshAlice.FriendResponseReceived += pkt => _ = friendAlice.HandleIncomingFriendResponseAsync(pkt);
+            meshAlice.FriendPacketAckReceived += ack => _ = friendAlice.HandleIncomingFriendPacketAckAsync(ack);
+
+            meshBob.FriendRequestReceived += pkt => _ = friendBob.HandleIncomingFriendRequestAsync(pkt);
+            meshBob.FriendResponseReceived += pkt => _ = friendBob.HandleIncomingFriendResponseAsync(pkt);
+            meshBob.FriendPacketAckReceived += ack => _ = friendBob.HandleIncomingFriendPacketAckAsync(ack);
+
+            friendAlice.AttachMesh(transAlice, meshAlice, null);
+            friendBob.AttachMesh(transBob, meshBob, null);
+
+            // 1. Alice sends friend request while Bob is offline -> queued for retry
+            await friendAlice.SendFriendRequestAsync(profBob.AuthorId, profBob.PublicKeySpkiBase64, "Bob", nodeBob);
+            Assert(friendAlice.PendingOutboundCount == 1, "FriendRequest should be queued awaiting ACK.");
+            Assert(friendBob.GetIncomingRequests().Count == 0, "Offline Bob should not have received request yet.");
+
+            // 2. Bob comes online -> 60ms retry loop delivers FriendRequest, Bob sends FriendPacketAck, Alice clears queue
+            transBob.Online = true;
+            for (int i = 0; i < 40 && (friendBob.GetIncomingRequests().Count == 0 || friendAlice.PendingOutboundCount > 0); i++)
+            {
+                await Task.Delay(50);
+            }
+            Assert(friendBob.GetIncomingRequests().Count == 1, "Bob should receive retried FriendRequest after coming online.");
+            Assert(friendAlice.PendingOutboundCount == 0, "Alice should clear FriendRequest from pending outbound after receiving FriendPacketAck.");
+
+            // 3. Alice goes offline; Bob accepts -> FriendResponse queued awaiting Alice's ACK
+            transAlice.Online = false;
+            await friendBob.AcceptFriendRequestAsync(profAlice.AuthorId);
+            Assert(friendBob.IsFriend(profAlice.AuthorId), "Bob should have Alice as Accepted.");
+            Assert(friendBob.PendingOutboundCount == 1, "Bob should queue FriendResponse awaiting Alice's ACK.");
+
+            // 4. Alice comes back online -> retry loop delivers FriendResponse, Alice sends FriendPacketAck, Bob clears queue
+            transAlice.Online = true;
+            for (int i = 0; i < 40 && (!friendAlice.IsFriend(profBob.AuthorId) || friendBob.PendingOutboundCount > 0); i++)
+            {
+                await Task.Delay(50);
+            }
+            Assert(friendAlice.IsFriend(profBob.AuthorId), "Alice should become Accepted after receiving retried FriendResponse.");
+            Assert(friendBob.PendingOutboundCount == 0, "Bob should clear FriendResponse from pending outbound after receiving FriendPacketAck.");
+
+            // 5. 7-day TTL expiration for PendingOutgoing ("pending sent")
+            var acctTtl = new AccountService(Path.Combine(tempRoot, "ttl"));
+            AccountProfile profTtl = await acctTtl.CreateAccountAsync("TtlUser", null);
+            using AccountSession sessTtl = await acctTtl.UnlockAccountAsync(profTtl.AuthorId, null);
+            using var friendTtl = new FriendService(acctTtl, retryInterval: TimeSpan.FromMinutes(30), pendingLifetime: TimeSpan.FromMilliseconds(50));
+            await friendTtl.LoadFromVaultAsync(sessTtl);
+            await friendTtl.SendFriendRequestAsync(profBob.AuthorId, profBob.PublicKeySpkiBase64, "Bob", new NodeId("offline-bob"));
+            Assert(friendTtl.GetOutgoingRequests().Count == 1 && friendTtl.PendingOutboundCount == 1, "PendingOutgoing should exist before TTL.");
+
+            await Task.Delay(90);
+            await friendTtl.FlushPendingOutboundAsync();
+            Assert(friendTtl.GetOutgoingRequests().Count == 0, "PendingOutgoing should expire and disappear after TTL.");
+            Assert(friendTtl.PendingOutboundCount == 0, "Expired outbound packet should be pruned after TTL.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
     }
 
     private static async Task TestFriendServiceVaultAndPolicyAsync()

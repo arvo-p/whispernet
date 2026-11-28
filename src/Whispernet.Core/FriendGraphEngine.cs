@@ -77,11 +77,21 @@ public static class FriendGraphEngine
         GroupGovernanceEngine.SignatureVerifier verifySignature,
         out bool autoAcceptedMutual,
         out string? error)
+        => TryApplyIncomingRequest(state, packet, verifySignature, out autoAcceptedMutual, out _, out error);
+
+    public static bool TryApplyIncomingRequest(
+        FriendGraphState state,
+        FriendRequestPacket packet,
+        GroupGovernanceEngine.SignatureVerifier verifySignature,
+        out bool autoAcceptedMutual,
+        out bool isDuplicateRetry,
+        out string? error)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(packet);
         ArgumentNullException.ThrowIfNull(verifySignature);
         autoAcceptedMutual = false;
+        isDuplicateRetry = false;
 
         if (packet.RecipientAuthorId != state.SelfAuthorId)
         {
@@ -140,6 +150,11 @@ public static class FriendGraphEngine
 
             if (packet.LogicalClock <= existing.LogicalClock)
             {
+                if (packet.LogicalClock == existing.LogicalClock &&
+                    existing.Status == FriendStatus.PendingIncoming)
+                {
+                    isDuplicateRetry = true;
+                }
                 error = $"Stale FriendRequestPacket clock ({packet.LogicalClock} <= {existing.LogicalClock}).";
                 return false;
             }
@@ -164,10 +179,19 @@ public static class FriendGraphEngine
         FriendResponsePacket packet,
         GroupGovernanceEngine.SignatureVerifier verifySignature,
         out string? error)
+        => TryApplyIncomingResponse(state, packet, verifySignature, out _, out error);
+
+    public static bool TryApplyIncomingResponse(
+        FriendGraphState state,
+        FriendResponsePacket packet,
+        GroupGovernanceEngine.SignatureVerifier verifySignature,
+        out bool isDuplicateRetry,
+        out string? error)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(packet);
         ArgumentNullException.ThrowIfNull(verifySignature);
+        isDuplicateRetry = false;
 
         if (packet.RecipientAuthorId != state.SelfAuthorId)
         {
@@ -189,6 +213,11 @@ public static class FriendGraphEngine
         if (state.Entries.TryGetValue(packet.SenderAuthorId, out FriendEntry? existing) &&
             packet.LogicalClock <= existing.LogicalClock)
         {
+            FriendStatus expectedStatus = packet.Accepted ? FriendStatus.Accepted : FriendStatus.Rejected;
+            if (packet.LogicalClock == existing.LogicalClock && existing.Status == expectedStatus)
+            {
+                isDuplicateRetry = true;
+            }
             error = $"Stale FriendResponsePacket clock ({packet.LogicalClock} <= {existing.LogicalClock}).";
             return false;
         }
@@ -254,6 +283,54 @@ public static class FriendGraphEngine
 
         error = null;
         return true;
+    }
+
+    public static bool TryVerifyAckSignature(
+        FriendGraphState state,
+        FriendPacketAck ack,
+        GroupGovernanceEngine.SignatureVerifier verifySignature,
+        out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(ack);
+        ArgumentNullException.ThrowIfNull(verifySignature);
+
+        if (ack.RecipientAuthorId != state.SelfAuthorId)
+        {
+            error = "FriendPacketAck is not addressed to this account.";
+            return false;
+        }
+
+        return TryVerifyPacketSignature(
+            ack.SenderAuthorId,
+            ack.SenderPublicKeySpkiBase64,
+            ack.BuildSignableBytes(),
+            ack.SignatureBase64,
+            verifySignature,
+            out error);
+    }
+
+    public static IReadOnlyList<AuthorId> PruneExpiredPendingOutgoing(
+        FriendGraphState state,
+        DateTimeOffset nowUtc,
+        TimeSpan maxAge)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var expired = new List<AuthorId>();
+        foreach ((AuthorId peerId, FriendEntry entry) in state.Entries)
+        {
+            if (entry.Status == FriendStatus.PendingOutgoing && nowUtc - entry.UpdatedAtUtc >= maxAge)
+            {
+                expired.Add(peerId);
+            }
+        }
+
+        foreach (AuthorId peerId in expired)
+        {
+            state.Entries.Remove(peerId);
+        }
+
+        return expired;
     }
 
     public static ulong NextClock(FriendGraphState state, AuthorId peerAuthorId)

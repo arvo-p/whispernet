@@ -24,7 +24,10 @@ public sealed record PendingOutboundFriendPacket(
     AuthorId RecipientAuthorId,
     NodeId? TargetNodeId,
     GroupWirePacket Packet,
-    DateTimeOffset QueuedAtUtc);
+    DateTimeOffset QueuedAtUtc,
+    Guid? PacketUuid = null,
+    DateTimeOffset? LastAttemptAtUtc = null,
+    DateTimeOffset? ExpiresAtUtc = null);
 
 public sealed record PersistedFriendVault(
     ulong MaxLogicalClock,
@@ -36,10 +39,13 @@ public sealed record PersistedFriendVault(
 /// Manages persistent friend state, signed friend request/accept/reject/remove protocol,
 /// out-of-band <c>whispernet://friend/...</c> links, and organic friend mesh synchronization.
 /// </summary>
-public sealed class FriendService : IFriendDirectory
+public sealed class FriendService : IFriendDirectory, IDisposable
 {
     public const string FriendVaultRelativePath = "friends.json";
     private const string FriendLinkPrefix = "whispernet://friend/";
+    public static readonly TimeSpan DefaultRetryInterval = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan DefaultPendingLifetime = TimeSpan.FromDays(7);
+    private static readonly TimeSpan PeerSeenRetryCooldown = TimeSpan.FromSeconds(5);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -49,6 +55,8 @@ public sealed class FriendService : IFriendDirectory
     };
 
     private readonly IAccountService _accountService;
+    private readonly TimeSpan _retryInterval;
+    private readonly TimeSpan _pendingLifetime;
     private readonly object _sync = new();
     private readonly List<PendingOutboundFriendPacket> _pendingOutbound = new();
 
@@ -58,6 +66,7 @@ public sealed class FriendService : IFriendDirectory
     private GroupMeshService? _meshService;
     private DirectMessagingService? _dmService;
     private bool _restrictDmsToFriends;
+    private CancellationTokenSource? _retryLoopCts;
 
     public bool RestrictDmsToFriends
     {
@@ -70,13 +79,29 @@ public sealed class FriendService : IFriendDirectory
         }
     }
 
+    public int PendingOutboundCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _pendingOutbound.Count;
+            }
+        }
+    }
+
     public event Action? FriendsChanged;
     public event Action? FriendRequestsChanged;
     public event Action<string>? LogEmitted;
 
-    public FriendService(IAccountService accountService)
+    public FriendService(
+        IAccountService accountService,
+        TimeSpan? retryInterval = null,
+        TimeSpan? pendingLifetime = null)
     {
         _accountService = accountService ?? throw new ArgumentNullException(nameof(accountService));
+        _retryInterval = retryInterval is { TotalMilliseconds: > 0 } ri ? ri : DefaultRetryInterval;
+        _pendingLifetime = pendingLifetime is { TotalMilliseconds: > 0 } pl ? pl : DefaultPendingLifetime;
     }
 
     public void AttachMesh(
@@ -84,6 +109,8 @@ public sealed class FriendService : IFriendDirectory
         GroupMeshService? meshService,
         DirectMessagingService? dmService)
     {
+        CancellationTokenSource? oldCts;
+        CancellationTokenSource? newCts = null;
         lock (_sync)
         {
             _transport = transport;
@@ -93,9 +120,72 @@ public sealed class FriendService : IFriendDirectory
             {
                 _dmService.IsPeerAllowedForDm = IsAuthorAllowedForDm;
             }
+
+            oldCts = _retryLoopCts;
+            if (transport is not null)
+            {
+                newCts = new CancellationTokenSource();
+                _retryLoopCts = newCts;
+            }
+            else
+            {
+                _retryLoopCts = null;
+            }
+        }
+
+        if (oldCts is not null)
+        {
+            try { oldCts.Cancel(); } catch { }
+            oldCts.Dispose();
         }
 
         SyncOrganicMeshAndContacts();
+        if (newCts is not null)
+        {
+            _ = RunRetryLoopAsync(newCts.Token);
+        }
+    }
+
+    public void Dispose()
+    {
+        CancellationTokenSource? cts;
+        lock (_sync)
+        {
+            cts = _retryLoopCts;
+            _retryLoopCts = null;
+        }
+        if (cts is not null)
+        {
+            try { cts.Cancel(); } catch { }
+            cts.Dispose();
+        }
+    }
+
+    private async Task RunRetryLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(_retryInterval);
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                try
+                {
+                    await FlushPendingOutboundAsync(ct: ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch
+                {
+                    // Keep retry loop alive across transient errors
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Normal shutdown
+        }
     }
 
     public async Task LoadFromVaultAsync(AccountSession session, CancellationToken ct = default)
@@ -129,6 +219,7 @@ public sealed class FriendService : IFriendDirectory
             // First run for this account: start with an empty friend graph
         }
 
+        bool pruned;
         lock (_sync)
         {
             _session = session;
@@ -136,10 +227,16 @@ public sealed class FriendService : IFriendDirectory
             _restrictDmsToFriends = restrictDms;
             _pendingOutbound.Clear();
             _pendingOutbound.AddRange(pending);
+            pruned = PruneExpiredLocked(DateTimeOffset.UtcNow);
             if (_dmService is not null)
             {
                 _dmService.IsPeerAllowedForDm = IsAuthorAllowedForDm;
             }
+        }
+
+        if (pruned)
+        {
+            await SaveToVaultAsync(session, ct).ConfigureAwait(false);
         }
 
         SyncOrganicMeshAndContacts();
@@ -206,6 +303,10 @@ public sealed class FriendService : IFriendDirectory
                             break;
                         case GroupWirePacketKind.FriendRemove when packet.FriendRemove is not null:
                             await HandleIncomingFriendRemoveAsync(packet.FriendRemove, ct).ConfigureAwait(false);
+                            consumed++;
+                            break;
+                        case GroupWirePacketKind.FriendPacketAck when packet.FriendPacketAck is not null:
+                            await HandleIncomingFriendPacketAckAsync(packet.FriendPacketAck, ct).ConfigureAwait(false);
                             consumed++;
                             break;
                     }
@@ -276,7 +377,15 @@ public sealed class FriendService : IFriendDirectory
     {
         lock (_sync)
         {
-            return _state?.GetOutgoingRequests() ?? Array.Empty<FriendEntry>();
+            if (_state is null)
+            {
+                return Array.Empty<FriendEntry>();
+            }
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            return _state.GetOutgoingRequests()
+                .Where(e => now - e.UpdatedAtUtc < _pendingLifetime)
+                .ToList();
         }
     }
 
@@ -566,6 +675,7 @@ public sealed class FriendService : IFriendDirectory
         AccountSession? session;
         FriendGraphState? state;
         bool autoAccepted;
+        bool isDuplicateRetry;
 
         lock (_sync)
         {
@@ -576,10 +686,21 @@ public sealed class FriendService : IFriendDirectory
                 return;
             }
 
-            if (!FriendGraphEngine.TryApplyIncomingRequest(state, packet, _accountService.VerifySignature, out autoAccepted, out string? error))
+            if (!FriendGraphEngine.TryApplyIncomingRequest(state, packet, _accountService.VerifySignature, out autoAccepted, out isDuplicateRetry, out string? error))
             {
+                if (isDuplicateRetry)
+                {
+                    goto SendAckOnly;
+                }
                 LogEmitted?.Invoke($"[Friend] Ignored incoming FriendRequest: {error}");
                 return;
+            }
+
+            if (autoAccepted)
+            {
+                _pendingOutbound.RemoveAll(p =>
+                    p.RecipientAuthorId == packet.SenderAuthorId &&
+                    p.Packet.Kind == GroupWirePacketKind.FriendRequest);
             }
         }
 
@@ -593,12 +714,16 @@ public sealed class FriendService : IFriendDirectory
         LogEmitted?.Invoke(autoAccepted
             ? $"[Friend] Mutual friend request with {packet.SenderDisplayName} auto-accepted."
             : $"[Friend] Received friend request from {packet.SenderDisplayName}.");
+
+    SendAckOnly:
+        await SendFriendPacketAckAsync(session, packet.PacketUuid, packet.SenderAuthorId, packet.SenderNodeId, ct).ConfigureAwait(false);
     }
 
     public async Task HandleIncomingFriendResponseAsync(FriendResponsePacket packet, CancellationToken ct = default)
     {
         AccountSession? session;
         FriendGraphState? state;
+        bool isDuplicateRetry;
 
         lock (_sync)
         {
@@ -609,11 +734,20 @@ public sealed class FriendService : IFriendDirectory
                 return;
             }
 
-            if (!FriendGraphEngine.TryApplyIncomingResponse(state, packet, _accountService.VerifySignature, out string? error))
+            if (!FriendGraphEngine.TryApplyIncomingResponse(state, packet, _accountService.VerifySignature, out isDuplicateRetry, out string? error))
             {
+                if (isDuplicateRetry)
+                {
+                    goto SendAckOnly;
+                }
                 LogEmitted?.Invoke($"[Friend] Ignored incoming FriendResponse: {error}");
                 return;
             }
+
+            // Response received: no need to keep retrying the original FriendRequest
+            _pendingOutbound.RemoveAll(p =>
+                p.RecipientAuthorId == packet.SenderAuthorId &&
+                p.Packet.Kind == GroupWirePacketKind.FriendRequest);
         }
 
         await SaveToVaultAsync(session, ct).ConfigureAwait(false);
@@ -621,6 +755,49 @@ public sealed class FriendService : IFriendDirectory
         FriendsChanged?.Invoke();
         FriendRequestsChanged?.Invoke();
         LogEmitted?.Invoke($"[Friend] {packet.SenderDisplayName} {(packet.Accepted ? "accepted" : "rejected")} your friend request.");
+
+    SendAckOnly:
+        await SendFriendPacketAckAsync(session, packet.PacketUuid, packet.SenderAuthorId, packet.SenderNodeId, ct).ConfigureAwait(false);
+    }
+
+    public async Task HandleIncomingFriendPacketAckAsync(FriendPacketAck ack, CancellationToken ct = default)
+    {
+        AccountSession? session;
+        bool removed = false;
+
+        lock (_sync)
+        {
+            session = _session;
+            FriendGraphState? state = _state;
+            if (session is null || state is null)
+            {
+                return;
+            }
+
+            if (!FriendGraphEngine.TryVerifyAckSignature(state, ack, _accountService.VerifySignature, out string? error))
+            {
+                LogEmitted?.Invoke($"[Friend] Ignored incoming FriendPacketAck: {error}");
+                return;
+            }
+
+            int count = _pendingOutbound.RemoveAll(p =>
+                p.RecipientAuthorId == ack.SenderAuthorId &&
+                (GetPacketUuid(p.Packet) ?? p.PacketUuid) == ack.AckedPacketUuid);
+            removed = count > 0;
+
+            if (ack.SenderNodeId is NodeId senderNode &&
+                state.Entries.TryGetValue(ack.SenderAuthorId, out FriendEntry? entry) &&
+                entry.LastKnownNodeId != senderNode)
+            {
+                state.Entries[ack.SenderAuthorId] = entry with { LastKnownNodeId = senderNode };
+            }
+        }
+
+        if (removed)
+        {
+            await SaveToVaultAsync(session, ct).ConfigureAwait(false);
+            LogEmitted?.Invoke($"[Friend] Received ACK for packet {ack.AckedPacketUuid:N} from {ack.SenderAuthorId}.");
+        }
     }
 
     public async Task HandleIncomingFriendRemoveAsync(FriendRemovePacket packet, CancellationToken ct = default)
@@ -651,32 +828,53 @@ public sealed class FriendService : IFriendDirectory
         LogEmitted?.Invoke($"[Friend] {packet.SenderAuthorId} removed friendship.");
     }
 
-    public async Task FlushPendingOutboundAsync(NodeId? connectedNodeId = null, CancellationToken ct = default)
+    public async Task FlushPendingOutboundAsync(
+        NodeId? connectedNodeId = null,
+        bool forceImmediate = false,
+        CancellationToken ct = default)
     {
         AccountSession? session;
         IMeshTransport? transport;
         List<PendingOutboundFriendPacket> snapshot;
+        bool pruned;
+        DateTimeOffset now = DateTimeOffset.UtcNow;
 
         lock (_sync)
         {
             session = _session;
             transport = _transport;
-            if (session is null || transport is null || _pendingOutbound.Count == 0)
+            if (session is null)
             {
                 return;
             }
 
-            snapshot = _pendingOutbound
-                .Where(p => connectedNodeId is null || p.TargetNodeId == connectedNodeId)
-                .ToList();
+            pruned = PruneExpiredLocked(now);
+            if (transport is null || _pendingOutbound.Count == 0)
+            {
+                snapshot = new List<PendingOutboundFriendPacket>();
+            }
+            else
+            {
+                snapshot = _pendingOutbound
+                    .Where(p =>
+                        (connectedNodeId is null || p.TargetNodeId == connectedNodeId) &&
+                        IsDueForAttempt(p, now, connectedNodeId is not null || forceImmediate))
+                    .ToList();
+            }
         }
 
-        if (snapshot.Count == 0)
+        if (pruned)
+        {
+            await SaveToVaultAsync(session, ct).ConfigureAwait(false);
+            FriendRequestsChanged?.Invoke();
+        }
+
+        if (transport is null || snapshot.Count == 0)
         {
             return;
         }
 
-        var delivered = new HashSet<PendingOutboundFriendPacket>();
+        var attemptedUuids = new HashSet<Guid>();
         foreach (PendingOutboundFriendPacket item in snapshot)
         {
             NodeId? target = item.TargetNodeId ?? ResolveKnownNodeId(item.RecipientAuthorId);
@@ -685,25 +883,155 @@ public sealed class FriendService : IFriendDirectory
                 continue;
             }
 
+            Guid? uuid = GetPacketUuid(item.Packet) ?? item.PacketUuid;
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(item.Packet);
             try
             {
                 await transport.SendUniAsync(nodeId, bytes, ct: ct).ConfigureAwait(false);
-                delivered.Add(item);
             }
             catch
             {
-                // Peer still offline; keep queued
+                // Peer still offline; keep queued for next retry
+            }
+
+            if (uuid is Guid id)
+            {
+                attemptedUuids.Add(id);
             }
         }
 
-        if (delivered.Count > 0)
+        if (attemptedUuids.Count > 0)
         {
             lock (_sync)
             {
-                _pendingOutbound.RemoveAll(p => delivered.Contains(p));
+                for (int i = 0; i < _pendingOutbound.Count; i++)
+                {
+                    PendingOutboundFriendPacket p = _pendingOutbound[i];
+                    Guid? id = GetPacketUuid(p.Packet) ?? p.PacketUuid;
+                    if (id is Guid gid && attemptedUuids.Contains(gid))
+                    {
+                        _pendingOutbound[i] = p with { LastAttemptAtUtc = now };
+                    }
+                }
             }
             await SaveToVaultAsync(session, ct).ConfigureAwait(false);
+        }
+    }
+
+    private bool IsDueForAttempt(PendingOutboundFriendPacket packet, DateTimeOffset now, bool peerConnectedOrForced)
+    {
+        if (packet.LastAttemptAtUtc is not DateTimeOffset lastAttempt)
+        {
+            return true;
+        }
+
+        TimeSpan elapsed = now - lastAttempt;
+        return peerConnectedOrForced
+            ? elapsed >= PeerSeenRetryCooldown
+            : elapsed >= _retryInterval;
+    }
+
+    private bool PruneExpiredLocked(DateTimeOffset nowUtc)
+    {
+        bool changed = false;
+        if (_state is not null)
+        {
+            IReadOnlyList<AuthorId> expiredPeers = FriendGraphEngine.PruneExpiredPendingOutgoing(_state, nowUtc, _pendingLifetime);
+            if (expiredPeers.Count > 0)
+            {
+                changed = true;
+                var expiredSet = expiredPeers.ToHashSet();
+                _pendingOutbound.RemoveAll(p => expiredSet.Contains(p.RecipientAuthorId));
+                foreach (AuthorId peer in expiredPeers)
+                {
+                    LogEmitted?.Invoke($"[Friend] Expired outgoing friend request to {peer} after {_pendingLifetime.TotalDays:0} days.");
+                }
+            }
+        }
+
+        int removedOutbound = _pendingOutbound.RemoveAll(p =>
+            (p.ExpiresAtUtc ?? (p.QueuedAtUtc + _pendingLifetime)) <= nowUtc);
+        if (removedOutbound > 0)
+        {
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private static Guid? GetPacketUuid(GroupWirePacket packet)
+        => packet.FriendRequest?.PacketUuid
+           ?? packet.FriendResponse?.PacketUuid
+           ?? packet.FriendRemove?.PacketUuid;
+
+    private async Task SendFriendPacketAckAsync(
+        AccountSession session,
+        Guid ackedPacketUuid,
+        AuthorId recipientAuthorId,
+        NodeId? targetNodeId,
+        CancellationToken ct)
+    {
+        IMeshTransport? transport;
+        NodeId? resolvedNode;
+        lock (_sync)
+        {
+            transport = _transport;
+            resolvedNode = targetNodeId ?? ResolveKnownNodeId(recipientAuthorId);
+        }
+
+        var unsigned = new FriendPacketAck(
+            AckedPacketUuid: ackedPacketUuid,
+            SenderAuthorId: session.Profile.AuthorId,
+            RecipientAuthorId: recipientAuthorId,
+            SenderPublicKeySpkiBase64: session.Profile.PublicKeySpkiBase64,
+            SenderNodeId: transport?.SelfId,
+            AckedAtUtc: DateTimeOffset.UtcNow,
+            SignatureBase64: string.Empty);
+
+        byte[] sig = _accountService.SignData(session, unsigned.BuildSignableBytes());
+        FriendPacketAck signedAck = unsigned with { SignatureBase64 = Convert.ToBase64String(sig) };
+        var wirePacket = new GroupWirePacket(
+            GroupWirePacketKind.FriendPacketAck,
+            StreamId: GroupMeshService.FriendStreamId,
+            FriendPacketAck: signedAck);
+
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(wirePacket);
+
+        bool isLocalLoopbackTarget = transport is not null && resolvedNode == transport.SelfId;
+        if (!isLocalLoopbackTarget && resolvedNode is null)
+        {
+            string? accountsDir = Directory.GetParent(session.AccountDirectory)?.FullName;
+            isLocalLoopbackTarget = accountsDir is not null && Directory.Exists(Path.Combine(accountsDir, recipientAuthorId.Value));
+        }
+
+        if (isLocalLoopbackTarget)
+        {
+            string? inboxDir = GetTestLoopbackInboxDir(session, recipientAuthorId);
+            if (!string.IsNullOrWhiteSpace(inboxDir))
+            {
+                try
+                {
+                    Directory.CreateDirectory(inboxDir);
+                    string filePath = Path.Combine(inboxDir, $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{Guid.NewGuid():N}.json");
+                    await File.WriteAllBytesAsync(filePath, bytes, ct).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Best-effort loopback ACK
+                }
+            }
+        }
+
+        if (transport is not null && resolvedNode is NodeId nodeId)
+        {
+            try
+            {
+                await transport.SendUniAsync(nodeId, bytes, ct: ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Best-effort ACK; sender will retry if ACK was lost
+            }
         }
     }
 
@@ -734,8 +1062,9 @@ public sealed class FriendService : IFriendDirectory
             transport = _transport;
         }
 
-        bool sent = false;
+        bool loopbackDelivered = false;
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(packet);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
 
         // [TEST-ONLY] When recipient is a local account on this same machine/daemon (either SelfId or local account folder),
         // also drop the signed packet into test-loopback-friend-inbox so switching accounts in one GUI receives it.
@@ -755,7 +1084,28 @@ public sealed class FriendService : IFriendDirectory
                 string filePath = Path.Combine(inboxDir, $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{Guid.NewGuid():N}.json");
                 await File.WriteAllBytesAsync(filePath, bytes, ct).ConfigureAwait(false);
                 LogEmitted?.Invoke($"[Friend] [TEST-ONLY] Same-daemon loopback: wrote signed packet for {recipientAuthorId} to test-loopback-friend-inbox.");
-                sent = true;
+                loopbackDelivered = true;
+            }
+        }
+
+        // Queue outbound FriendRequest/FriendResponse/FriendRemove until an explicit FriendPacketAck is received (or 7-day TTL expires),
+        // unless this is purely a local same-daemon loopback delivery.
+        if (!loopbackDelivered)
+        {
+            Guid? packetUuid = GetPacketUuid(packet);
+            lock (_sync)
+            {
+                _pendingOutbound.RemoveAll(p =>
+                    p.RecipientAuthorId == recipientAuthorId &&
+                    p.Packet.Kind == packet.Kind);
+                _pendingOutbound.Add(new PendingOutboundFriendPacket(
+                    recipientAuthorId,
+                    targetNodeId,
+                    packet,
+                    now,
+                    PacketUuid: packetUuid,
+                    LastAttemptAtUtc: now,
+                    ExpiresAtUtc: now + _pendingLifetime));
             }
         }
 
@@ -764,23 +1114,10 @@ public sealed class FriendService : IFriendDirectory
             try
             {
                 await transport.SendUniAsync(nodeId, bytes, ct: ct).ConfigureAwait(false);
-                sent = true;
             }
             catch
             {
-                // Keep sent=true if [TEST-ONLY] loopback wrote it; otherwise queue for retry
-            }
-        }
-
-        if (!sent)
-        {
-            lock (_sync)
-            {
-                _pendingOutbound.Add(new PendingOutboundFriendPacket(
-                    recipientAuthorId,
-                    targetNodeId,
-                    packet,
-                    DateTimeOffset.UtcNow));
+                // Peer offline or unreachable; queued in _pendingOutbound for 30-min retries until ACK or 7-day expiration
             }
         }
     }

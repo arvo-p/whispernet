@@ -43,7 +43,8 @@ public enum GroupWirePacketKind
     FriendResponse = 13,
     FriendRemove = 14,
     OrganicAppPayload = 15,
-    HashcashChallenge = 16
+    HashcashChallenge = 16,
+    FriendPacketAck = 17
 }
 
 public sealed record OrganicAppPacket(
@@ -89,7 +90,8 @@ public sealed record GroupWirePacket(
     FriendRemovePacket? FriendRemove = null,
     OrganicAppPacket? OrganicApp = null,
     HashcashStamp? Hashcash = null,
-    HashcashChallengePacket? HashcashChallenge = null);
+    HashcashChallengePacket? HashcashChallenge = null,
+    FriendPacketAck? FriendPacketAck = null);
 
 /// <summary>
 /// Service unifié de messagerie de groupe avec topologie adaptative :
@@ -126,6 +128,7 @@ public sealed class GroupMeshService
     public event Action<FriendRequestPacket>? FriendRequestReceived;
     public event Action<FriendResponsePacket>? FriendResponseReceived;
     public event Action<FriendRemovePacket>? FriendRemoveReceived;
+    public event Action<FriendPacketAck>? FriendPacketAckReceived;
     public event Action<OrganicAppPacket>? OrganicAppPacketReceived;
     public event Action<HashcashChallengePacket>? HashcashChallengeReceived;
     public event Action<string, string>? SpamViolationDetected;
@@ -805,6 +808,10 @@ public sealed class GroupMeshService
 
                 case GroupWirePacketKind.FriendRemove when packet.FriendRemove is not null:
                     FriendRemoveReceived?.Invoke(packet.FriendRemove);
+                    return;
+
+                case GroupWirePacketKind.FriendPacketAck when packet.FriendPacketAck is not null:
+                    FriendPacketAckReceived?.Invoke(packet.FriendPacketAck);
                     return;
 
                 case GroupWirePacketKind.OrganicAppPayload when packet.OrganicApp is not null:

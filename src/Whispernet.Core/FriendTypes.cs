@@ -132,6 +132,34 @@ public sealed record FriendRemovePacket(
 }
 
 /// <summary>
+/// Signed acknowledgment confirming receipt of a FriendRequest, FriendResponse, or FriendRemove packet.
+/// </summary>
+public sealed record FriendPacketAck(
+    Guid AckedPacketUuid,
+    AuthorId SenderAuthorId,
+    AuthorId RecipientAuthorId,
+    string SenderPublicKeySpkiBase64,
+    NodeId? SenderNodeId,
+    DateTimeOffset AckedAtUtc,
+    string SignatureBase64)
+{
+    public byte[] BuildSignableBytes()
+    {
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true);
+        bw.Write("WHISPERNET_FRIEND_ACK_V1");
+        bw.Write(AckedPacketUuid.ToByteArray());
+        bw.Write(SenderAuthorId.Value);
+        bw.Write(RecipientAuthorId.Value);
+        bw.Write(SenderPublicKeySpkiBase64);
+        bw.Write(SenderNodeId?.Value ?? string.Empty);
+        bw.Write(AckedAtUtc.ToUnixTimeMilliseconds());
+        bw.Flush();
+        return ms.ToArray();
+    }
+}
+
+/// <summary>
 /// Out-of-band friend invitation payload encoded inside <c>whispernet://friend/...</c> links.
 /// </summary>
 public sealed record FriendInvitationData(
