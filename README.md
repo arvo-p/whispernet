@@ -10,6 +10,7 @@
    - [`Rapports/Plan_d_implementation_1.0.tex`](Rapports/Plan_d_implementation_1.0.tex) *(ou le PDF compilé `Rapports/Plan_d_implementation_1.0.pdf`)*
    - Il détaille le fonctionnement de **HyParView**, de **Plumtree**, leur couplage **Sans-I/O**, ainsi que le rôle des **Raspberry Pi (Points de Meeting 24/24)**.
 2. **Tester le prototype P2P** : un premier prototype fonctionnel de messagerie de groupe (basé sur `N0.IrohNet`) est disponible dans le répertoire [`Tests/`](Tests/). Consultez [`Tests/README.md`](Tests/README.md) pour lancer la démo automatisée à 3 pairs ou une session interactive `host` / `join`.
+3. **Lire la documentation sur les fonctions façades** : [`Instructions_Fonctions_Façades.txt`](Instructions_Fonctions_Façades.txt) contient l'explication des fonctions qui interfacent la librairie du projet pour plus facilement développer la GUI.
 
 ---
 
@@ -87,18 +88,6 @@ Donc [`Whispernet.App.Messaging`](src/Whispernet.App.Messaging/) se connecte au 
 Les fonctions de [`WhispernetClientFacade.cs`](src/Whispernet.App.Messaging/WhispernetClientFacade.cs) sont expliquées dans [`GUI_INTERFACE.txt`](GUI_INTERFACE.txt).
 Il faudrait faire l'application WPF ([`Whispernet.Client.Wpf`](src/Whispernet.Client.Wpf/)), [`Whispernet.Daemon.Windows.Service`](src/Whispernet.Daemon.Windows.Service/) et [`Whispernet.Daemon.Windows.Tray`](src/Whispernet.Daemon.Windows.Tray/) (c'est la petite icône qui s'affiche en bas à droite pour arrêter le démon ou inspecter le trafic en cours).
 
----
-
-## 5. Fonctionnalités récentes
-
-- **Groupes gouvernés & canaux** :
-  - Synchronisation complète du registre des membres (`GroupRosterSyncPayload` : clés publiques + `EndpointId`) et reconnexion prioritaire via les amis en ligne (`GroupMeshService.GetReconnectTargets`) avec repli sur les autres membres du salon.
-- **Messagerie directe 1-on-1 (E2EE + DTN)** :
-  - Chiffrement ECDH P-256 + AES-GCM, accusés de réception signés, indicateur de frappe, et bascule PRoPHET DTN à tags aveugles après 10s.
-  - Paramètre *Friends-only DMs* (`RestrictDmsToFriends`) configurable dans *Whisper Home*.
-- **Mécanisme d'amis & maillage organique (`FriendService`)** :
-  - Demandes d'amis signées (in-band depuis les profils de groupe ou via liens `whispernet://friend/...`), états persistés (`vault/friends.json`), protocole *Accept / Reject / Remove*, et exposition via `IFriendDirectory` + maillage organique (`FriendMeshConversationId`) réutilisable par d'autres applications (ex. `App.Feed`).
-  - Dans *Whisper Home*, la barre de droite affiche les onglets **Friends** (amis acceptés + demandes envoyées en attente) et **Pending (N)** (demandes entrantes à accepter/refuser).
 ---
 
 ## Notes pour les collaborateurs sous Windows
