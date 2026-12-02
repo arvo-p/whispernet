@@ -1,6 +1,7 @@
 deploy/
 # .NET build artifacts
 bin/
+obj/
 
 # LaTeX (.tex) build outputs
 *.aux

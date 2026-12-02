@@ -6,9 +6,10 @@
 
 ## 1. Par où commencer ? (Pour les collaborateurs)
 
-1. **Lire le Plan d'implémentation** : avant d'écrire du code, consultez impérativement le document d'architecture dans [`Rapports/`](Rapports/) :
+1. **Lire le Plan d'implémentation** : avant d'écrire du code, consultez le document d'architecture dans [`Rapports/`](Rapports/) :
    - [`Rapports/Plan_d_implementation_1.0.tex`](Rapports/Plan_d_implementation_1.0.tex) *(ou le PDF compilé `Rapports/Plan_d_implementation_1.0.pdf`)*
-   - Il détaille le fonctionnement de **HyParView**, de **Plumtree**, leur couplage **Sans-I/O**, ainsi que le rôle des **Raspberry Pi (Points de Meeting 24/24)**.
+   - Lire la section Introduction
+   - Il détaille aussi le fonctionnement de **HyParView**, de **Plumtree**, leur couplage **Sans-I/O**, ainsi que le rôle des **Raspberry Pi (Points de Meeting 24/24)**. Mais ce n'est pas essentiel de savoir.
 2. **Tester le prototype P2P** : un premier prototype fonctionnel de messagerie de groupe (basé sur `N0.IrohNet`) est disponible dans le répertoire [`Tests/`](Tests/). Consultez [`Tests/README.md`](Tests/README.md) pour lancer la démo automatisée à 3 pairs ou une session interactive `host` / `join`.
 3. **Lire la documentation sur les fonctions façades** : [`Instructions_Fonctions_Façades.txt`](Instructions_Fonctions_Façades.txt) contient l'explication des fonctions qui interfacent la librairie du projet pour plus facilement développer la GUI.
 
