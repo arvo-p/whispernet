@@ -434,5 +434,8 @@ target/
 
 # Custom rules
 *.g.cs
+!N0.IrohNet/NativeMethods.g.cs
 iroh*.rs
 runtimes/
+!N0.IrohNet.NativeAssets.*/runtimes/
+!N0.IrohNet.NativeAssets.*/runtimes/**
