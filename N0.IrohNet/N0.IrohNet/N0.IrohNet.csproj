@@ -1,0 +1,80 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+		<OutputType>Library</OutputType>
+		<MinVerDefaultPreReleaseIdentifiers>preview.0</MinVerDefaultPreReleaseIdentifiers>
+		<IsNuGetBuild>false</IsNuGetBuild>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<IsPackable>true</IsPackable>
+		<PackageId>N0.IrohNet</PackageId>
+		<Company>N0 Inc.</Company>
+		<Description>C# .NET bindings for the iroh library</Description>
+		<PackageTags>iroh;networking;bindings;native</PackageTags>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<RepositoryUrl>https://github.com/IsaMorphic/N0.IrohNet</RepositoryUrl>
+		<RepositoryType>git</RepositoryType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="../LICENSE.txt" Pack="true" PackagePath="/" />
+		<None Include="../README.md" Pack="true" PackagePath="/" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Compile Remove="NativeMethods.g.cs" />
+		<Compile Include="NativeMethods.g.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="csbindgen" Version="1.9.8">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="MinVer" Version="7.0.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Condition="'$(TargetFramework)' == 'net10.0'"
+			Include="../N0.IrohNet.NativeAssets.Linux/N0.IrohNet.NativeAssets.Linux.csproj">
+			<ReferenceOutputAssembly>$(IsNuGetBuild)</ReferenceOutputAssembly>
+		</ProjectReference>
+		<ProjectReference Condition="'$(TargetFramework)' == 'net10.0' and $([MSBuild]::IsOSPlatform('OSX'))"
+			Include="../N0.IrohNet.NativeAssets.macOS/N0.IrohNet.NativeAssets.macOS.csproj">
+			<ReferenceOutputAssembly>$(IsNuGetBuild)</ReferenceOutputAssembly>
+		</ProjectReference>
+		<ProjectReference Condition="'$(TargetFramework)' == 'net10.0'"
+			Include="../N0.IrohNet.NativeAssets.Win32/N0.IrohNet.NativeAssets.Win32.csproj">
+			<ReferenceOutputAssembly>$(IsNuGetBuild)</ReferenceOutputAssembly>
+		</ProjectReference>
+		<ProjectReference Condition="'$(TargetFramework)' == 'net10.0-windows'"
+			Include="../N0.IrohNet.NativeAssets.Win32/N0.IrohNet.NativeAssets.Win32.csproj">
+			<ReferenceOutputAssembly>$(IsNuGetBuild)</ReferenceOutputAssembly>
+		</ProjectReference>
+		<ProjectReference Condition="'$(TargetFramework)' == 'net10.0-macos'"
+			Include="../N0.IrohNet.NativeAssets.macOS/N0.IrohNet.NativeAssets.macOS.csproj">
+			<ReferenceOutputAssembly>$(IsNuGetBuild)</ReferenceOutputAssembly>
+		</ProjectReference>
+		<ProjectReference Condition="'$(TargetFramework)' == 'net10.0-android'"
+			Include="../N0.IrohNet.NativeAssets.Android/N0.IrohNet.NativeAssets.Android.csproj">
+			<ReferenceOutputAssembly>$(IsNuGetBuild)</ReferenceOutputAssembly>
+		</ProjectReference>
+		<ProjectReference Condition="'$(TargetFramework)' == 'net10.0-ios'"
+			Include="../N0.IrohNet.NativeAssets.iOS/N0.IrohNet.NativeAssets.iOS.csproj">
+			<ReferenceOutputAssembly>$(IsNuGetBuild)</ReferenceOutputAssembly>
+		</ProjectReference>
+		<ProjectReference Condition="'$(TargetFramework)' == 'net10.0-maccatalyst'"
+			Include="../N0.IrohNet.NativeAssets.MacCatalyst/N0.IrohNet.NativeAssets.MacCatalyst.csproj">
+			<ReferenceOutputAssembly>$(IsNuGetBuild)</ReferenceOutputAssembly>
+		</ProjectReference>
+	</ItemGroup>
+</Project>

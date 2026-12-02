@@ -1,0 +1,14 @@
+[package]
+name = "iroh-bindgen"
+version = "0.101.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+iroh-c-ffi = { path = "../iroh-c-ffi" }
+
+[build-dependencies]
+csbindgen = "1.9.6"
+bindgen = "0.72.1"
