@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Whispernet.Client.Linux.Gui")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+59ea872169d25e20d479095d3633692d311365f3")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+428843763ab9a28e9e74b9ea44066a915b22eac7")]
 [assembly: System.Reflection.AssemblyProductAttribute("Whispernet.Client.Linux.Gui")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Whispernet.Client.Linux.Gui")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
