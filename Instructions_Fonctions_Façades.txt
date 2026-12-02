@@ -1,4 +1,4 @@
-================================================================================
+===============================================================================
 WHISPERNET GUI <-> NETWORK INTERFACE FUNCTIONS (WhispernetClientFacade)
 ================================================================================
 
@@ -284,7 +284,7 @@ Platform rendering note:
   DiceBear SVG output into PNG/Bitmap bytes (since WPF has no native SVG Image).
 - Linux (Whispernet.Client.Linux.Gui): Uses Aprillz.MewUI.Svg (SvgImageSource)
   directly without SkiaSharp.
-- Recommended DiceBear styles: Shapes for AvatarKind.Group, Sprouts for
+- Recommended DiceBear styles: Shapes for AvatarKind.Group, Rings for
   AvatarKind.Peer, with dark background (#1e1f22).
 
 Facade & AvatarCacheService API:

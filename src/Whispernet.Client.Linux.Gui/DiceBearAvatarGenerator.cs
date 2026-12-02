@@ -8,12 +8,12 @@ namespace Whispernet.Client.Linux.Gui;
 
 /// <summary>
 /// Local, offline DiceBear avatar generator outputting crisp SVG for Aprillz.MewUI.Svg.
-/// Uses Shapes for groups and Sprouts for peers with a dark background.
+/// Uses Shapes for groups and Rings for peers with a dark background.
 /// </summary>
 public sealed class DiceBearAvatarGenerator : IAvatarGenerator
 {
     private readonly Lazy<Style> _groupStyle = new(() => Style.Parse(Styles.Shapes));
-    private readonly Lazy<Style> _peerStyle = new(() => Style.Parse(Styles.Sprouts));
+    private readonly Lazy<Style> _peerStyle = new(() => Style.Parse(Styles.Rings));
 
     public AvatarGeneratorResult? Generate(string seed, AvatarKind kind, int sizePx = 64)
     {
