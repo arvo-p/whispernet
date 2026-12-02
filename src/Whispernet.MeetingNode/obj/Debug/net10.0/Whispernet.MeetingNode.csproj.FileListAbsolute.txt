@@ -26,3 +26,5 @@
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.MeetingNode/obj/Debug/net10.0/Whispernet.MeetingNode.pdb
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.MeetingNode/obj/Debug/net10.0/Whispernet.MeetingNode.genruntimeconfig.cache
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.MeetingNode/obj/Debug/net10.0/ref/Whispernet.MeetingNode.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.MeetingNode/bin/Debug/net10.0/Whispernet.App.Messaging.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.MeetingNode/bin/Debug/net10.0/Whispernet.App.Messaging.pdb

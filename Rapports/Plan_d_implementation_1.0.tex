@@ -177,7 +177,7 @@ La solution \texttt{Whispernet.slnx} est découpée en projets C\# distincts (\e
 \texttt{src/Whispernet.Client.Wpf} & WinExe (\texttt{net10.0-windows}) & Interface graphique \textbf{WPF} pour Windows (liée à \texttt{App.Messaging} + \texttt{Daemon.Client}). \\
 \texttt{src/Whispernet.Client.Linux.Cli} & Exe (\texttt{net10.0}) & Interface terminal (CLI / TUI ncurses) pour Linux (liée à \texttt{App.Messaging} + \texttt{Daemon.Client}). \\
 \texttt{src/Whispernet.Client.Linux.Gui} & Exe (\texttt{net10.0}) & Interface graphique \textbf{MewUI} pour Linux (liée à \texttt{App.Messaging} + \texttt{Daemon.Client}). \\
-\texttt{src/Whispernet.MeetingNode} & Exe (\texttt{net10.0}) & Binaire terminal léger 24h/24 pour \textbf{Raspberry Pi / Linux} (utilise \texttt{Core} + \texttt{Transport.Iroh}). \\
+\texttt{src/Whispernet.MeetingNode} & Exe (\texttt{net10.0}) & Binaire terminal léger 24h/24 pour \textbf{Raspberry Pi / Linux} (utilise \texttt{App.Messaging} + \texttt{Transport.Iroh} + \texttt{Core}). \\
 \texttt{Tests/} & Exe (\texttt{net10.0}) & Suite de tests unitaires et d'intégration Iroh QUIC/DHT (\texttt{test-all}). \\
 \texttt{Rapports/} & Documentation & Rapports d'architecture, audit de sécurité et \emph{Plan d'implémentation 1.0}. \\
 \bottomrule
@@ -220,6 +220,7 @@ La solution \texttt{Whispernet.slnx} est découpée en projets C\# distincts (\e
     \draw[arr] ([xshift=-1.8cm]app.south) -- ([xshift=-1.8cm]app.south |- dcli.north);
     \draw[arr, dashed] (dcli.east) -- node[above, font=\scriptsize] {IPC} (dcore.west);
     \draw[arr] (dcore.south) -- (trans.north);
+    \draw[arr] (meet.south) |- (app.east);
     \draw[arr] (meet.south) |- (trans.east);
     \draw[arr] (dcli.south) -- (core.north);
     \draw[arr] (trans.west) -| ([xshift=1.5cm]core.north);
@@ -232,7 +233,7 @@ Grâce à cette séparation :
 \begin{itemize}
     \item Les développeurs \textbf{UI Windows (WPF)} et \textbf{UI Linux} travaillent chacun dans leur projet (\texttt{Client.Wpf} / \texttt{Client.Linux}) en consommant simplement \texttt{Whispernet.App.Messaging}, sans jamais toucher au code réseau.
     \item Les développeurs \textbf{P2P / Protocole} implémentent HyParView et Plumtree dans \texttt{Whispernet.Core} de manière 100\,\% testable en mémoire.
-    \item L'exécutable \textbf{Raspberry Pi (\texttt{MeetingNode})} réutilise directement \texttt{Core} et \texttt{Transport.Iroh} sans embarquer aucune dépendance graphique.
+    \item L'exécutable \textbf{Raspberry Pi (\texttt{MeetingNode})} réutilise directement \texttt{App.Messaging}, \texttt{Core} et \texttt{Transport.Iroh} sans embarquer aucune dépendance graphique ni passer par un démon IPC.
 \end{itemize}
 \end{pedagogie}
 

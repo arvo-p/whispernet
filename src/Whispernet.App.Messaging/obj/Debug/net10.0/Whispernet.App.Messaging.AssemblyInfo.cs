@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Whispernet.App.Messaging")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+b78b8c8d151bea89a9d3a39afd4818788638983f")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+fb8382dc8d9d2bcd62c2e192f1560735ed1ce9e5")]
 [assembly: System.Reflection.AssemblyProductAttribute("Whispernet.App.Messaging")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Whispernet.App.Messaging")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

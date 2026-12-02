@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Whispernet.Core\Whispernet.Core.csproj" />
     <ProjectReference Include="..\Whispernet.Transport.Iroh\Whispernet.Transport.Iroh.csproj" />
+    <ProjectReference Include="..\Whispernet.App.Messaging\Whispernet.App.Messaging.csproj" />
   </ItemGroup>
 
 </Project>
