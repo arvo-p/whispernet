@@ -1082,6 +1082,18 @@
             "Aprillz.MewUI": {
               "target": "Package",
               "version": "[0.22.1, )"
+            },
+            "Aprillz.MewUI.Svg": {
+              "target": "Package",
+              "version": "[0.22.1, )"
+            },
+            "DiceBear.Core": {
+              "target": "Package",
+              "version": "[11.1.0, )"
+            },
+            "DiceBear.Styles": {
+              "target": "Package",
+              "version": "[11.1.0, )"
             }
           },
           "imports": [

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Aprillz.MewUI;
 using Aprillz.MewUI.Controls;
+using Aprillz.MewUI.Svg;
 using Whispernet.App.Messaging;
 using Whispernet.Core;
 using Whispernet.Daemon.Client;
@@ -58,7 +59,8 @@ public sealed record GuiChatMessage(
     string DagBadge,
     string Content,
     bool IsSystem = false,
-    string ChannelId = "");
+    string ChannelId = "",
+    string? AuthorId = null);
 
 public sealed record GuiLogEntry(
     DateTimeOffset TimestampUtc,
@@ -218,6 +220,8 @@ public sealed partial class WhispernetGuiWindow
     private Button? _tabTxLogsBtn;
     private Label? _userBarNameLabel;
     private Label? _userBarSubLabel;
+    private Border? _userBarAvatarHost;
+    private string? _userBarAvatarRenderedId;
     private Label? _meshStatusLabel;
     private Button? _meshToggleBtn;
 
@@ -250,6 +254,7 @@ public sealed partial class WhispernetGuiWindow
     private double _preApproveAnimProgress;
     private DispatcherTimer? _refreshTimer;
     private DateTimeOffset _lastTestLoopbackPollUtc = DateTimeOffset.MinValue;
+    private readonly Dictionary<string, IImageSource> _avatarImageCache = new(StringComparer.Ordinal);
 
     public WhispernetGuiWindow(string effectiveRoot, IAccountService accountService)
     {
@@ -259,6 +264,8 @@ public sealed partial class WhispernetGuiWindow
         _govService = new GroupGovernanceService(accountService);
         _trustedPeerService = new TrustedpeerService(accountService);
         _facade = new WhispernetClientFacade(accountService, _govService, _chatEventService, _trustedPeerService);
+        _facade.Avatars.AvatarReady += (_, _) => _uiDirty = true;
+        _facade.EnableAutoAvatars(new DiceBearAvatarGenerator(), effectiveRoot, 64);
         _facade.NotificationRaised += notif =>
         {
             AddLog(GuiLogTheme.Group, $"[NOTIFY] {notif.Title}: {notif.Body}");
@@ -278,7 +285,7 @@ public sealed partial class WhispernetGuiWindow
         };
         _facade.GroupStateChanged += (gid, state) =>
         {
-            AddLog(GuiLogTheme.Group, $"[SATURATION] Group {ShortId(gid.Value)} -> {state}");
+            AddLog(GuiLogTheme.Group, $"[conn_budget] Group {ShortId(gid.Value)} -> {state}");
             _uiDirty = true;
         };
         _trustedPeerService.TrustedPeersChanged += () =>
@@ -564,7 +571,6 @@ public sealed partial class WhispernetGuiWindow
                 menu.Item("Leave", CmdGroupLeave, capturedGov);
 
                 var btn = new Button()
-                    .Content(acronym)
                     .Size(48, 48)
                     .Background(isSelected ? ColBlurple : ColChatBg)
                     .Foreground(ColTextHeader)
@@ -574,6 +580,22 @@ public sealed partial class WhispernetGuiWindow
                     .ToolTip($"{title} (#{ShortId(gid)})")
                     .ContextMenu(menu)
                     .OnClick(() => SwitchActiveGroup(gid, title));
+
+                if (TryGetAvatarImage(AvatarKind.Group, gid) is { } groupAvatar)
+                {
+                    btn.Padding(0)
+                       .Content(
+                           new Border()
+                               .Size(48, 48)
+                               .CornerRadius(isSelected ? 14 : 24)
+                               .ClipToBounds(true)
+                               .Child(new Image().Source(groupAvatar).Size(48, 48))
+                       );
+                }
+                else
+                {
+                    btn.Content(acronym);
+                }
 
                 _serverRailIconsStack.Add(btn.CenterHorizontal());
             }
@@ -607,11 +629,19 @@ public sealed partial class WhispernetGuiWindow
         {
             _userBarNameLabel?.Text(session.Profile.Username);
             _userBarSubLabel?.Text($"@{ShortId(session.Profile.AuthorId.Value)}");
+            if (_userBarAvatarHost is not null &&
+                !string.Equals(_userBarAvatarRenderedId, session.Profile.AuthorId.Value, StringComparison.Ordinal) &&
+                TryGetAvatarImage(AvatarKind.Peer, session.Profile.AuthorId.Value) is { } selfAvatar)
+            {
+                _userBarAvatarHost.Child(new Image().Source(selfAvatar).Size(34, 34));
+                _userBarAvatarRenderedId = session.Profile.AuthorId.Value;
+            }
         }
         else
         {
             _userBarNameLabel?.Text("Locked");
             _userBarSubLabel?.Text("No active session");
+            _userBarAvatarRenderedId = null;
         }
 
         if (meshOnline && selfNodeId is not null)
@@ -798,5 +828,104 @@ public sealed partial class WhispernetGuiWindow
                 _uiDirty = true;
             }
         }
+    }
+
+    private IImageSource? TryGetAvatarImage(AvatarKind kind, string entityId)
+    {
+        if (string.IsNullOrWhiteSpace(entityId))
+        {
+            return null;
+        }
+
+        string cacheKey = AvatarCacheService.BuildCacheKey(kind, entityId);
+        lock (_avatarImageCache)
+        {
+            if (_avatarImageCache.TryGetValue(cacheKey, out IImageSource? cached))
+            {
+                return cached;
+            }
+        }
+
+        string? path = _facade.Avatars.GetCachedAvatarPath(kind, entityId);
+        if (path is null)
+        {
+            _facade.Avatars.EnsureAvatarInBackground(kind, entityId);
+            return null;
+        }
+
+        try
+        {
+            IImageSource src = path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)
+                ? SvgImageSource.FromFile(path)
+                : ImageSource.FromFile(path);
+            lock (_avatarImageCache)
+            {
+                _avatarImageCache[cacheKey] = src;
+            }
+            return src;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private Border BuildCircularAvatarBadge(
+        AvatarKind kind,
+        string? entityId,
+        string fallbackText,
+        Color fallbackColor,
+        double sizePx,
+        double fontSize)
+    {
+        IImageSource? avatar = !string.IsNullOrWhiteSpace(entityId)
+            ? TryGetAvatarImage(kind, entityId)
+            : null;
+
+        if (avatar is not null)
+        {
+            return new Border()
+                .Size(sizePx, sizePx)
+                .CornerRadius(sizePx / 2.0)
+                .ClipToBounds(true)
+                .Child(new Image().Source(avatar).Size(sizePx, sizePx));
+        }
+
+        return new Border()
+            .Size(sizePx, sizePx)
+            .CornerRadius(sizePx / 2.0)
+            .Background(fallbackColor)
+            .Child(
+                new Label()
+                    .Text(fallbackText)
+                    .FontSize(fontSize)
+                    .Bold()
+                    .Foreground(ColTextHeader)
+                    .Center()
+            );
+    }
+
+    private Element BuildPeerButtonContent(AuthorId peerId, string labelText, Color textColor)
+    {
+        IImageSource? avatar = TryGetAvatarImage(AvatarKind.Peer, peerId.Value);
+        var label = new Label()
+            .Text(labelText)
+            .FontSize(12)
+            .Bold()
+            .Foreground(textColor)
+            .CenterVertical();
+
+        if (avatar is null)
+        {
+            return label;
+        }
+
+        return new StackPanel()
+            .Horizontal()
+            .Spacing(8)
+            .Children(
+                new Image().Source(avatar).Size(22, 22).CenterVertical(),
+                label
+            );
     }
 }

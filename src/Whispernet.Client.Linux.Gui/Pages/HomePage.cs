@@ -153,16 +153,46 @@ public sealed partial class WhispernetGuiWindow
             );
         }
 
-        double dmWrapWidth = _feedScrollViewer is { Bounds.Width: > 120 } sv ? sv.Bounds.Width - 64 : 640;
+        double dmWrapWidth = _feedScrollViewer is { Bounds.Width: > 160 } sv ? sv.Bounds.Width - 110 : 590;
         string selfName = _activeSession?.Profile.Username ?? "Me";
+        string? selfId = _activeSession?.Profile.AuthorId.Value;
+        string? peerId = _activeDmPeerId?.Value;
         foreach (DirectMessageRecord msg in messages)
         {
             string author = msg.IsOutgoing ? selfName : peerName;
+            string? authorId = msg.IsOutgoing ? selfId : peerId;
+            IImageSource? peerAvatar = !string.IsNullOrEmpty(authorId)
+                ? TryGetAvatarImage(AvatarKind.Peer, authorId)
+                : null;
+            Element avatarBadge = peerAvatar is not null
+                ? new Border()
+                    .Size(38, 38)
+                    .CornerRadius(19)
+                    .ClipToBounds(true)
+                    .Child(new Image().Source(peerAvatar).Size(38, 38))
+                    .Top()
+                    .DockLeft()
+                : new Border()
+                    .Size(38, 38)
+                    .CornerRadius(19)
+                    .Background(PickAvatarColor(author))
+                    .Child(
+                        new Label()
+                            .Text(BuildAcronym(author))
+                            .FontSize(13)
+                            .Bold()
+                            .Foreground(ColTextHeader)
+                            .Center()
+                    )
+                    .Top()
+                    .DockLeft();
+
             string timeText = msg.SentAtUtc.ToLocalTime().ToString("HH:mm:ss");
             (string statusText, Color statusColor) = msg.Status switch
             {
                 DirectMessageStatus.Delivered => ("Delivered ✓", ColGreen),
                 DirectMessageStatus.QueuedViaRelay => ("✉ Queued via relay", ColAmber),
+                DirectMessageStatus.WaitingForPeer => ("⏳ Waiting for peer", ColAmber),
                 DirectMessageStatus.Sending => ("✉ Delivering...", ColTextMuted),
                 _ => ("Failed", ColRed)
             };
@@ -173,25 +203,30 @@ public sealed partial class WhispernetGuiWindow
                 .Padding(8, 6)
                 .StretchHorizontal()
                 .Child(
-                    new StackPanel()
-                        .Vertical()
-                        .StretchHorizontal()
-                        .Spacing(3)
+                    new DockPanel()
+                        .Spacing(12)
                         .Children(
+                            avatarBadge,
                             new StackPanel()
-                                .Horizontal()
-                                .Spacing(8)
+                                .Vertical()
+                                .StretchHorizontal()
+                                .Spacing(3)
                                 .Children(
-                                    new Label().Text(author).FontSize(14).Bold().Foreground(ColTextHeader),
-                                    new Label().Text(timeText).FontSize(11).Foreground(ColTextMuted),
-                                    new Label().Text(msg.IsOutgoing ? statusText : "Verified E2EE").FontSize(11).Foreground(msg.IsOutgoing ? statusColor : ColBlurple)
-                                ),
-                            new Label()
-                                .Text(msg.Content)
-                                .FontSize(13)
-                                .Foreground(ColTextBody)
-                                .TextWrapping(TextWrapping.Wrap)
-                                .MaxWidth(dmWrapWidth)
+                                    new StackPanel()
+                                        .Horizontal()
+                                        .Spacing(8)
+                                        .Children(
+                                            new Label().Text(author).FontSize(14).Bold().Foreground(ColTextHeader),
+                                            new Label().Text(timeText).FontSize(11).Foreground(ColTextMuted),
+                                            new Label().Text(msg.IsOutgoing ? statusText : "Verified E2EE").FontSize(11).Foreground(msg.IsOutgoing ? statusColor : ColBlurple)
+                                        ),
+                                    new Label()
+                                        .Text(msg.Content)
+                                        .FontSize(13)
+                                        .Foreground(ColTextBody)
+                                        .TextWrapping(TextWrapping.Wrap)
+                                        .MaxWidth(dmWrapWidth)
+                                )
                         )
                 );
             _feedItemsStack.Add(card);
@@ -361,7 +396,7 @@ public sealed partial class WhispernetGuiWindow
                             .Spacing(4)
                             .Children(
                                 new Button()
-                                    .Content($"{statusDot}{capturedName}")
+                                    .Content(BuildPeerButtonContent(capturedId, $"{statusDot}{capturedName}", isOnline ? ColGreen : ColTextMuted))
                                     .StretchHorizontal()
                                     .Background(ColCardBg)
                                     .Foreground(isOnline ? ColGreen : ColTextMuted)

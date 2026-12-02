@@ -212,7 +212,8 @@ public sealed partial class WhispernetGuiWindow
                 $"@{aId.Value[..6]} · L={ordered.LogicalClock} · id={ordered.EventIdHex[..6]} · p={parentsShort}",
                 text,
                 IsSystem: false,
-                ChannelId: ordered.EffectiveChannelIdHex));
+                ChannelId: ordered.EffectiveChannelIdHex,
+                AuthorId: aId.Value));
         }
     }
 

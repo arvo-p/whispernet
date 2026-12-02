@@ -10,7 +10,8 @@ public enum DirectMessageStatus
     Sending = 0,
     Delivered = 1,
     QueuedViaRelay = 2,
-    Failed = 3
+    Failed = 3,
+    WaitingForPeer = 4
 }
 
 /// <summary>

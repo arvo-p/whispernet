@@ -76,24 +76,28 @@ public sealed partial class WhispernetGuiWindow
                 ? nid.Value
                 : "Not yet seen on mesh");
 
+        var profileHeader = new StackPanel()
+            .Horizontal()
+            .Spacing(8);
+        if (TryGetAvatarImage(AvatarKind.Peer, memberId.Value) is { } modalPeerAvatar)
+        {
+            profileHeader.Add(new Image().Source(modalPeerAvatar).Size(40, 40).CenterVertical());
+        }
+        profileHeader.Add(new Label().Text(isOnline ? "●" : "○").FontSize(16).Foreground(isOnline ? ColGreen : ColTextMuted).CenterVertical());
+        profileHeader.Add(new Label().Text(displayName).FontSize(18).Bold().Foreground(ColTextHeader).CenterVertical());
+        profileHeader.Add(new Label().Text($"[{status}]").FontSize(12).Bold().Foreground(status switch
+        {
+            MemberStatus.Admitted => ColGreen,
+            MemberStatus.Silenced => ColAmber,
+            MemberStatus.Banned => ColRed,
+            _ => ColTextMuted
+        }).CenterVertical());
+
         var body = new StackPanel()
             .Vertical()
             .Spacing(10)
             .Children(
-                new StackPanel()
-                    .Horizontal()
-                    .Spacing(8)
-                    .Children(
-                        new Label().Text(isOnline ? "●" : "○").FontSize(16).Foreground(isOnline ? ColGreen : ColTextMuted),
-                        new Label().Text(displayName).FontSize(18).Bold().Foreground(ColTextHeader),
-                        new Label().Text($"[{status}]").FontSize(12).Bold().Foreground(status switch
-                        {
-                            MemberStatus.Admitted => ColGreen,
-                            MemberStatus.Silenced => ColAmber,
-                            MemberStatus.Banned => ColRed,
-                            _ => ColTextMuted
-                        }).CenterVertical()
-                    ),
+                profileHeader,
                 new Label().Text(isOnline ? "Online (seen < 15m)" : "Offline").FontSize(12).Foreground(isOnline ? ColGreen : ColTextMuted),
                 new Label().Text("AUTHOR ID").FontSize(10).Bold().Foreground(ColTextMuted),
                 new Border()

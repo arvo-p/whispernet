@@ -269,4 +269,59 @@ Cold groups retain 2 active connections for wake-up traffic).
 - void SetGroupCold(GroupId groupId)
     Demotes a group to Cold (retaining 2 active connections and closing
     unshared physical connections) to prevent connection saturation.
+
+--------------------------------------------------------------------------------
+8. AUTO-GENERATED AVATARS (OPT-IN / CACHE)
+--------------------------------------------------------------------------------
+Avatar generation is disabled by default in Whispernet.App.Messaging and must be
+explicitly activated by the UI via EnableAutoAvatars(...).
+Once enabled, avatars are generated deterministically from entity hashes and
+cached on disk under <cacheDirectory>/avatars/ for reuse across sessions when
+meeting peers in groups, syncing trusted friends, or loading/creating groups.
+
+Platform rendering note:
+- Windows (Whispernet.Client.Wpf): MUST use SkiaSharp + Svg.Skia to rasterize
+  DiceBear SVG output into PNG/Bitmap bytes (since WPF has no native SVG Image).
+- Linux (Whispernet.Client.Linux.Gui): Uses Aprillz.MewUI.Svg (SvgImageSource)
+  directly without SkiaSharp.
+- Recommended DiceBear styles: Shapes for AvatarKind.Group, Sprouts for
+  AvatarKind.Peer, with dark background (#1e1f22).
+
+Facade & AvatarCacheService API:
+- AvatarCacheService Avatars
+    Exposes the opt-in avatar cache service on WhispernetClientFacade.
+
+- void EnableAutoAvatars(IAvatarGenerator generator, string cacheDirectory, int sizePx = 64)
+    Activates local avatar generation/caching and immediately queues avatars
+    for the current session (self) and accepted trusted peers.
+
+- bool Avatars.IsEnabled
+    True once EnableAutoAvatars / Avatars.Enable has been called.
+
+- event Action<AvatarKind, string>? Avatars.AvatarReady
+    Fires (kind, entityId) after a newly generated avatar is written to disk so
+    the UI can refresh.
+
+- string? Avatars.GetCachedAvatarPath(AvatarKind kind, string entityId)
+    Returns the cached file path if already present on disk, or null if not yet
+    generated.
+
+- void Avatars.EnsureAvatarInBackground(AvatarKind kind, string entityId)
+    Queues deduplicated background generation for a peer or group if enabled
+    and not already cached.
+
+- Task<string?> Avatars.EnsureAvatarAsync(AvatarKind kind, string entityId,
+                                          CancellationToken ct = default)
+    Async version of EnsureAvatarInBackground returning the cached file path.
+
+- void Avatars.Disable()
+    Disables avatar generation and clears the in-memory path cache.
+
+- static string AvatarCacheService.BuildCacheKey(AvatarKind kind, string entityId)
+    Returns the deterministic cache key (peer_<sha256[..16]> / group_<sha256[..16]>).
+
+- interface IAvatarGenerator
+    AvatarGeneratorResult? Generate(string seed, AvatarKind kind, int sizePx = 64)
+    Implemented by the UI layer (e.g. DiceBear.Core + DiceBear.Styles, plus
+    Svg.Skia on Windows or raw .svg with Aprillz.MewUI.Svg on Linux).
 ================================================================================

@@ -141,18 +141,13 @@ public sealed partial class WhispernetGuiWindow
                                         .Horizontal()
                                         .Spacing(12)
                                         .Children(
-                                            new Border()
-                                                .Size(40, 40)
-                                                .CornerRadius(20)
-                                                .Background(avatarCol)
-                                                .Child(
-                                                    new Label()
-                                                        .Text(BuildAcronym(captured.Username))
-                                                        .FontSize(14)
-                                                        .Bold()
-                                                        .Foreground(ColTextHeader)
-                                                        .Center()
-                                                ),
+                                            BuildCircularAvatarBadge(
+                                                AvatarKind.Peer,
+                                                captured.AuthorId.Value,
+                                                BuildAcronym(captured.Username),
+                                                avatarCol,
+                                                40,
+                                                14),
                                             new StackPanel()
                                                 .Vertical()
                                                 .Spacing(2)
@@ -242,18 +237,13 @@ public sealed partial class WhispernetGuiWindow
                         .Horizontal()
                         .Spacing(12)
                         .Children(
-                            new Border()
-                                .Size(42, 42)
-                                .CornerRadius(21)
-                                .Background(avatarCol)
-                                .Child(
-                                    new Label()
-                                        .Text(BuildAcronym(target.Username))
-                                        .FontSize(15)
-                                        .Bold()
-                                        .Foreground(ColTextHeader)
-                                        .Center()
-                                ),
+                            BuildCircularAvatarBadge(
+                                AvatarKind.Peer,
+                                target.AuthorId.Value,
+                                BuildAcronym(target.Username),
+                                avatarCol,
+                                42,
+                                15),
                             new StackPanel()
                                 .Vertical()
                                 .Spacing(2)

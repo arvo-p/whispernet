@@ -42,3 +42,12 @@
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Whispernet.Daemon.Client.pdb
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Whispernet.Daemon.Contracts.pdb
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/runtimes/win-x64/native/iroh_bindgen.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/DiceBear.Core.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/DiceBear.Schema.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/DiceBear.Styles.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/ExCSS.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Humanizer.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Json.More.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/JsonPointer.Net.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/JsonSchema.Net.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Aprillz.MewUI.Svg.dll

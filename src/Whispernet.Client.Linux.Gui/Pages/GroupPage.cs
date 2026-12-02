@@ -133,6 +133,33 @@ public sealed partial class WhispernetGuiWindow
             string initials = BuildAcronym(msg.AuthorName);
             string timeText = msg.TimestampUtc.ToLocalTime().ToString("HH:mm:ss");
 
+            IImageSource? peerAvatar = (!msg.IsSystem && !string.IsNullOrEmpty(msg.AuthorId))
+                ? TryGetAvatarImage(AvatarKind.Peer, msg.AuthorId)
+                : null;
+
+            Element avatarBadge = peerAvatar is not null
+                ? new Border()
+                    .Size(38, 38)
+                    .CornerRadius(19)
+                    .ClipToBounds(true)
+                    .Child(new Image().Source(peerAvatar).Size(38, 38))
+                    .Top()
+                    .DockLeft()
+                : new Border()
+                    .Size(38, 38)
+                    .CornerRadius(19)
+                    .Background(msg.IsSystem ? ColButtonGray : avatarColor)
+                    .Child(
+                        new Label()
+                            .Text(initials)
+                            .FontSize(13)
+                            .Bold()
+                            .Foreground(ColTextHeader)
+                            .Center()
+                    )
+                    .Top()
+                    .DockLeft();
+
             var msgCard = new Border()
                 .Background(msg.IsSystem ? ColSidebar : ColChatBg)
                 .CornerRadius(6)
@@ -142,20 +169,7 @@ public sealed partial class WhispernetGuiWindow
                     new DockPanel()
                         .Spacing(12)
                         .Children(
-                            new Border()
-                                .Size(38, 38)
-                                .CornerRadius(19)
-                                .Background(msg.IsSystem ? ColButtonGray : avatarColor)
-                                .Child(
-                                    new Label()
-                                        .Text(initials)
-                                        .FontSize(13)
-                                        .Bold()
-                                        .Foreground(ColTextHeader)
-                                        .Center()
-                                )
-                                .Top()
-                                .DockLeft(),
+                            avatarBadge,
                             new StackPanel()
                                 .Vertical()
                                 .StretchHorizontal()
@@ -479,7 +493,10 @@ public sealed partial class WhispernetGuiWindow
 
                 _membersListStack.Add(
                     new Button()
-                        .Content($"{statusDot}{displayName}{modTag}{(st == MemberStatus.Admitted ? string.Empty : $"  [{st}]")}")
+                        .Content(BuildPeerButtonContent(
+                            memberId,
+                            $"{statusDot}{displayName}{modTag}{(st == MemberStatus.Admitted ? string.Empty : $"  [{st}]")}",
+                            isOnline ? ColGreen : ColTextMuted))
                         .StretchHorizontal()
                         .Background(ColCardBg)
                         .Foreground(isOnline ? ColGreen : ColTextMuted)

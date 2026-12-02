@@ -175,6 +175,23 @@
           }
         }
       },
+      "Aprillz.MewUI.Svg/0.22.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewUI.Core": "0.22.1",
+          "ExCSS": "4.3.1"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewUI.Svg.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewUI.Svg.dll": {
+            "related": ".xml"
+          }
+        }
+      },
       "Aprillz.MewVG.Core/0.10.1": {
         "type": "package",
         "compile": {
@@ -217,6 +234,120 @@
         "runtime": {
           "lib/net10.0/Aprillz.MewVG.Metal.dll": {
             "related": ".xml"
+          }
+        }
+      },
+      "DiceBear.Core/11.1.0": {
+        "type": "package",
+        "dependencies": {
+          "DiceBear.Schema": "[3.1.0, 4.0.0)",
+          "JsonSchema.Net": "[9.4.0, 10.0.0)"
+        },
+        "compile": {
+          "lib/net8.0/DiceBear.Core.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net8.0/DiceBear.Core.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "DiceBear.Schema/3.1.0": {
+        "type": "package",
+        "compile": {
+          "lib/netstandard2.0/DiceBear.Schema.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/netstandard2.0/DiceBear.Schema.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "DiceBear.Styles/11.1.0": {
+        "type": "package",
+        "compile": {
+          "lib/netstandard2.0/DiceBear.Styles.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/netstandard2.0/DiceBear.Styles.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "ExCSS/4.3.1": {
+        "type": "package",
+        "compile": {
+          "lib/net8.0/ExCSS.dll": {}
+        },
+        "runtime": {
+          "lib/net8.0/ExCSS.dll": {}
+        }
+      },
+      "Humanizer.Core/3.0.10": {
+        "type": "package",
+        "compile": {
+          "lib/net10.0/Humanizer.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Humanizer.dll": {
+            "related": ".xml"
+          }
+        },
+        "build": {
+          "buildTransitive/Humanizer.Core.targets": {}
+        }
+      },
+      "Json.More.Net/3.0.1": {
+        "type": "package",
+        "compile": {
+          "lib/net10.0/Json.More.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Json.More.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "JsonPointer.Net/7.0.2": {
+        "type": "package",
+        "dependencies": {
+          "Humanizer.Core": "3.0.10",
+          "Json.More.Net": "3.0.1"
+        },
+        "compile": {
+          "lib/net10.0/JsonPointer.Net.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/JsonPointer.Net.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "JsonSchema.Net/9.4.0": {
+        "type": "package",
+        "dependencies": {
+          "JsonPointer.Net": "7.0.2"
+        },
+        "compile": {
+          "lib/net9.0/JsonSchema.Net.dll": {
+            "related": ".pdb;.xml"
+          }
+        },
+        "runtime": {
+          "lib/net9.0/JsonSchema.Net.dll": {
+            "related": ".pdb;.xml"
           }
         }
       },
@@ -496,6 +627,24 @@
         "logo_c-256.png"
       ]
     },
+    "Aprillz.MewUI.Svg/0.22.1": {
+      "sha512": "6M0jmKruQ0pyq7K2DAqJJv5Abiru+4ro0rhc9nuMMhHF7dJPq12Cq5D3TaJ33v7a9VRfjJaeIzVQIv+Igqx9hg==",
+      "type": "package",
+      "path": "aprillz.mewui.svg/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "aprillz.mewui.svg.0.22.1.nupkg.sha512",
+        "aprillz.mewui.svg.nuspec",
+        "lib/net10.0/Aprillz.MewUI.Svg.dll",
+        "lib/net10.0/Aprillz.MewUI.Svg.xml",
+        "lib/net8.0/Aprillz.MewUI.Svg.dll",
+        "lib/net8.0/Aprillz.MewUI.Svg.xml",
+        "logo_c-256.png"
+      ]
+    },
     "Aprillz.MewVG.Core/0.10.1": {
       "sha512": "/FYnIokX9hm2COIXfDcQP1qeyGyK47OtqYQ+JLUMrc6Ra9y9yL58qFd00boLaqPd+ydZYlkAh1MNVFZ3j4X60A==",
       "type": "package",
@@ -545,6 +694,163 @@
         "lib/net8.0/Aprillz.MewVG.Metal.dll",
         "lib/net8.0/Aprillz.MewVG.Metal.xml",
         "logo_c-256.png"
+      ]
+    },
+    "DiceBear.Core/11.1.0": {
+      "sha512": "oZ8ERb8CbmcQjxDMNNacDXceLu3kYCA2nG3TIc/eULIbdfbyG7HGS58M/UlmKQhXpMSUP9czT9jaSCpasXDHqw==",
+      "type": "package",
+      "path": "dicebear.core/11.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "LICENSE",
+        "README.md",
+        "dicebear.core.11.1.0.nupkg.sha512",
+        "dicebear.core.nuspec",
+        "lib/net8.0/DiceBear.Core.dll",
+        "lib/net8.0/DiceBear.Core.xml",
+        "lib/netstandard2.0/DiceBear.Core.dll",
+        "lib/netstandard2.0/DiceBear.Core.xml"
+      ]
+    },
+    "DiceBear.Schema/3.1.0": {
+      "sha512": "ises8YDWbCW0A633z6vcFYsAYe6XcyuHrPl0Z2+VB8ras8SbGbl/YvbDcJXgw1y3+VbKMqNo9I7EwzN0U4Sh0w==",
+      "type": "package",
+      "path": "dicebear.schema/3.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "LICENSE",
+        "README.md",
+        "dicebear.schema.3.1.0.nupkg.sha512",
+        "dicebear.schema.nuspec",
+        "lib/netstandard2.0/DiceBear.Schema.dll",
+        "lib/netstandard2.0/DiceBear.Schema.xml"
+      ]
+    },
+    "DiceBear.Styles/11.1.0": {
+      "sha512": "IKiJy8iU2wqDiJsX+oDy51R4ualOGShbkq+YNld8Cq4RfKWnMXRERr1SbU2B4IJlcSNEswhO7NzTMvgrZEEkjg==",
+      "type": "package",
+      "path": "dicebear.styles/11.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "LICENSE.md",
+        "README.md",
+        "dicebear.styles.11.1.0.nupkg.sha512",
+        "dicebear.styles.nuspec",
+        "lib/netstandard2.0/DiceBear.Styles.dll",
+        "lib/netstandard2.0/DiceBear.Styles.xml"
+      ]
+    },
+    "ExCSS/4.3.1": {
+      "sha512": "A8UtcghHQlWxPJhJF5bsfEYO7068JHGTuJ7tzyyMjd5fE/N/xY1cVOUhzuLLFwMOCJVnM4mqSQc93W9fGfZ1kA==",
+      "type": "package",
+      "path": "excss/4.3.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "excss.4.3.1.nupkg.sha512",
+        "excss.nuspec",
+        "lib/net48/ExCSS.dll",
+        "lib/net6.0/ExCSS.dll",
+        "lib/net7.0/ExCSS.dll",
+        "lib/net8.0/ExCSS.dll",
+        "lib/netcoreapp3.1/ExCSS.dll",
+        "lib/netstandard2.0/ExCSS.dll",
+        "lib/netstandard2.1/ExCSS.dll",
+        "readme.md"
+      ]
+    },
+    "Humanizer.Core/3.0.10": {
+      "sha512": "yZIhtw8sYuvsONzQbZxWpR60tMWYHXoo0DL6nyOqSFiU5POjBTSEyWFpTQtJEZuy+oqiYTXKXY/Mjx7KnqIQFw==",
+      "type": "package",
+      "path": "humanizer.core/3.0.10",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "analyzers/dotnet/roslyn3.8/cs/Humanizer.Analyzers.dll",
+        "analyzers/dotnet/roslyn4.14/cs/Humanizer.Analyzers.dll",
+        "analyzers/dotnet/roslyn4.8/cs/Humanizer.Analyzers.dll",
+        "buildTransitive/Humanizer.Core.targets",
+        "humanizer.core.3.0.10.nupkg.sha512",
+        "humanizer.core.nuspec",
+        "lib/net10.0/Humanizer.dll",
+        "lib/net10.0/Humanizer.xml",
+        "lib/net48/Humanizer.dll",
+        "lib/net48/Humanizer.xml",
+        "lib/net8.0/Humanizer.dll",
+        "lib/net8.0/Humanizer.xml",
+        "lib/netstandard2.0/Humanizer.dll",
+        "lib/netstandard2.0/Humanizer.xml",
+        "logo.png"
+      ]
+    },
+    "Json.More.Net/3.0.1": {
+      "sha512": "fRctF2J2SILYG6wqP21drmeEODmCVkVQ/b3MndDu2fT1swfySyUgq7ePCk+aENGlDcIm05fyfjh9vcuqDEfv3w==",
+      "type": "package",
+      "path": "json.more.net/3.0.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "OSMFEULA.txt",
+        "README.md",
+        "json-logo-256.png",
+        "json.more.net.3.0.1.nupkg.sha512",
+        "json.more.net.nuspec",
+        "lib/net10.0/Json.More.dll",
+        "lib/net10.0/Json.More.xml",
+        "lib/net8.0/Json.More.dll",
+        "lib/net8.0/Json.More.xml",
+        "lib/net9.0/Json.More.dll",
+        "lib/net9.0/Json.More.xml",
+        "lib/netstandard2.0/Json.More.dll",
+        "lib/netstandard2.0/Json.More.xml"
+      ]
+    },
+    "JsonPointer.Net/7.0.2": {
+      "sha512": "oClYHv2ooeRrtPZyC9sb/Za/ie5pGhjTbNHlAyFg4XOCyU+606FdoZKS7UdaWvtsPlrF+U2w0Ja3TRvn5+spyA==",
+      "type": "package",
+      "path": "jsonpointer.net/7.0.2",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "OSMFEULA.txt",
+        "README.md",
+        "json-logo-256.png",
+        "jsonpointer.net.7.0.2.nupkg.sha512",
+        "jsonpointer.net.nuspec",
+        "lib/net10.0/JsonPointer.Net.dll",
+        "lib/net10.0/JsonPointer.Net.xml",
+        "lib/net8.0/JsonPointer.Net.dll",
+        "lib/net8.0/JsonPointer.Net.xml",
+        "lib/net9.0/JsonPointer.Net.dll",
+        "lib/net9.0/JsonPointer.Net.xml",
+        "lib/netstandard2.0/JsonPointer.Net.dll",
+        "lib/netstandard2.0/JsonPointer.Net.xml"
+      ]
+    },
+    "JsonSchema.Net/9.4.0": {
+      "sha512": "muE4nPuzbD9x5XA1mkXJNqX4mhz47oF3EY8qFLY1pyUY7lhXFKq65t/dSKIHeNSLBV17zwZuq24MD1em90rMNg==",
+      "type": "package",
+      "path": "jsonschema.net/9.4.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "OSMFEULA.txt",
+        "README.md",
+        "json-logo-256.png",
+        "jsonschema.net.9.4.0.nupkg.sha512",
+        "jsonschema.net.nuspec",
+        "lib/net8.0/JsonSchema.Net.dll",
+        "lib/net8.0/JsonSchema.Net.pdb",
+        "lib/net8.0/JsonSchema.Net.xml",
+        "lib/net9.0/JsonSchema.Net.dll",
+        "lib/net9.0/JsonSchema.Net.pdb",
+        "lib/net9.0/JsonSchema.Net.xml",
+        "lib/netstandard2.0/JsonSchema.Net.dll",
+        "lib/netstandard2.0/JsonSchema.Net.pdb",
+        "lib/netstandard2.0/JsonSchema.Net.xml"
       ]
     },
     "Tmds.DBus.Protocol/0.95.2": {
@@ -604,6 +910,9 @@
   "projectFileDependencyGroups": {
     "net10.0": [
       "Aprillz.MewUI >= 0.22.1",
+      "Aprillz.MewUI.Svg >= 0.22.1",
+      "DiceBear.Core >= 11.1.0",
+      "DiceBear.Styles >= 11.1.0",
       "Whispernet.App.Messaging >= 1.0.0",
       "Whispernet.Core >= 1.0.0",
       "Whispernet.Daemon.Client >= 1.0.0",
@@ -673,6 +982,18 @@
           "Aprillz.MewUI": {
             "target": "Package",
             "version": "[0.22.1, )"
+          },
+          "Aprillz.MewUI.Svg": {
+            "target": "Package",
+            "version": "[0.22.1, )"
+          },
+          "DiceBear.Core": {
+            "target": "Package",
+            "version": "[11.1.0, )"
+          },
+          "DiceBear.Styles": {
+            "target": "Package",
+            "version": "[11.1.0, )"
           }
         },
         "imports": [

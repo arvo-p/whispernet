@@ -230,6 +230,10 @@ public sealed class DirectMessagingService : IDisposable
         if (nodeId is NodeId targetNode && targetNode != _transport.SelfId)
         {
             _ = QueryPeerForBlindTaggedBundlesAsync(targetNode, now, force: false);
+            if (authorId is AuthorId recipientAid && recipientAid.IsValid && recipientAid != _session.Profile.AuthorId)
+            {
+                _ = FlushPendingDtnBundlesForRecipientAsync(recipientAid, targetNode, now);
+            }
         }
     }
 
@@ -376,9 +380,9 @@ public sealed class DirectMessagingService : IDisposable
         }
 
         // Destinataire injoignable -> bascule immédiate vers le relais DTN aveugle
-        await WrapAndDispatchDtnBundleAsync(signedEnv, pairSecret, ct).ConfigureAwait(false);
+        DirectMessageStatus fallbackStatus = await WrapAndDispatchDtnBundleAsync(signedEnv, pairSecret, ct).ConfigureAwait(false);
         CryptographicOperations.ZeroMemory(pairSecret);
-        return record with { Status = DirectMessageStatus.QueuedViaRelay };
+        return record with { Status = fallbackStatus };
     }
 
     // [TEST-ONLY] Local filesystem mailbox for same-daemon multi-account DM testing.
@@ -512,7 +516,7 @@ public sealed class DirectMessagingService : IDisposable
         }
     }
 
-    private async Task WrapAndDispatchDtnBundleAsync(
+    private async Task<DirectMessageStatus> WrapAndDispatchDtnBundleAsync(
         DirectMessageEnvelope envelope,
         byte[] pairSecret,
         CancellationToken ct)
@@ -589,9 +593,65 @@ public sealed class DirectMessagingService : IDisposable
             }
         }
 
-        await _repo.UpdateMessageStatusAsync(envelope.MessageUuid, DirectMessageStatus.QueuedViaRelay, ct: ct).ConfigureAwait(false);
-        MessageStatusChanged?.Invoke(envelope.MessageUuid, DirectMessageStatus.QueuedViaRelay, null);
-        LogEmitted?.Invoke($"[DM] Message {envelope.MessageUuid:D} queued via {handedCount} relay(s) [Queued via relay].");
+        DirectMessageStatus status = handedCount > 0
+            ? DirectMessageStatus.QueuedViaRelay
+            : DirectMessageStatus.WaitingForPeer;
+
+        await _repo.UpdateMessageStatusAsync(envelope.MessageUuid, status, ct: ct).ConfigureAwait(false);
+        MessageStatusChanged?.Invoke(envelope.MessageUuid, status, null);
+        LogEmitted?.Invoke(handedCount > 0
+            ? $"[DM] Message {envelope.MessageUuid:D} queued via {handedCount} relay(s) [Queued via relay]."
+            : $"[DM] No relay peers available for {envelope.MessageUuid:D} [Waiting for peer].");
+        return status;
+    }
+
+    private readonly ConcurrentDictionary<AuthorId, DateTimeOffset> _lastOutgoingFlushUtc = new();
+
+    private async Task FlushPendingDtnBundlesForRecipientAsync(AuthorId recipientAuthorId, NodeId targetNode, DateTimeOffset now)
+    {
+        if (_disposed || !_contactSpki.TryGetValue(recipientAuthorId, out byte[]? recipientSpki))
+        {
+            return;
+        }
+
+        if (_lastOutgoingFlushUtc.TryGetValue(recipientAuthorId, out DateTimeOffset last) && (now - last) < TimeSpan.FromSeconds(10))
+        {
+            return;
+        }
+        _lastOutgoingFlushUtc[recipientAuthorId] = now;
+
+        byte[] pairSecret = _accountService.DerivePairSecret(_session, recipientSpki);
+        List<string> tags;
+        try
+        {
+            long currentEpoch = GetEpoch(now);
+            tags = new List<string>(3);
+            for (long offset = -2; offset <= 0; offset++)
+            {
+                tags.Add(AccountCrypto.ComputeBlindRoutingTagHex(pairSecret, currentEpoch + offset));
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(pairSecret);
+        }
+
+        try
+        {
+            IReadOnlyList<DtnBundle> pendingBundles = await _repo.QueryDtnBundlesByBlindTagsAsync(tags, now).ConfigureAwait(false);
+            foreach (DtnBundle bundle in pendingBundles)
+            {
+                var packet = new GroupWirePacket(
+                    GroupWirePacketKind.DtnBundle,
+                    DtnBundle: bundle,
+                    StreamId: GroupMeshService.DirectMessageStreamId);
+                await _mesh.SendDirectPacketAsync(targetNode, packet).ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Peer may have disconnected again; bundle remains in SQLite for the next encounter.
+        }
     }
 
     private void OnDirectMessageReceived(DirectMessageEnvelope env)

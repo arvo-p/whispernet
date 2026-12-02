@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("whispernetd")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1e2f3bc15c98c1c3a95cbc68ec2f98d9c678d59b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+8dde01df45c6e1a00582f103c9d0e04f223d4e6f")]
 [assembly: System.Reflection.AssemblyProductAttribute("whispernetd")]
 [assembly: System.Reflection.AssemblyTitleAttribute("whispernetd")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

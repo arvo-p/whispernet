@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Whispernet.MeetingNode")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+fb8382dc8d9d2bcd62c2e192f1560735ed1ce9e5")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+8dde01df45c6e1a00582f103c9d0e04f223d4e6f")]
 [assembly: System.Reflection.AssemblyProductAttribute("Whispernet.MeetingNode")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Whispernet.MeetingNode")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

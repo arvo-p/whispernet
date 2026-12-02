@@ -44,10 +44,34 @@ public sealed class WhispernetClientFacade
         _govService = govService ?? throw new ArgumentNullException(nameof(govService));
         _chatEventService = chatEventService ?? throw new ArgumentNullException(nameof(chatEventService));
         _trustedPeerService = trustedPeerService ?? throw new ArgumentNullException(nameof(trustedPeerService));
+        _trustedPeerService.TrustedPeersChanged += EnsureTrustedPeerAvatars;
     }
 
     public AccountSession? CurrentSession => _session;
     public ITrustedPeerDirectory TrustedPeers => _trustedPeerService;
+    public AvatarCacheService Avatars { get; } = new();
+
+    public void EnableAutoAvatars(IAvatarGenerator generator, string cacheDirectory, int sizePx = 64)
+    {
+        Avatars.Enable(generator, cacheDirectory, sizePx);
+        if (_session is not null)
+        {
+            Avatars.EnsureAvatarInBackground(AvatarKind.Peer, _session.Profile.AuthorId.Value);
+        }
+        EnsureTrustedPeerAvatars();
+    }
+
+    private void EnsureTrustedPeerAvatars()
+    {
+        if (!Avatars.IsEnabled)
+        {
+            return;
+        }
+        foreach (TrustedPeerEntry tp in _trustedPeerService.GetAcceptedTrustedPeers())
+        {
+            Avatars.EnsureAvatarInBackground(AvatarKind.Peer, tp.PeerAuthorId.Value);
+        }
+    }
 
     public void AttachRuntime(
         AccountSession? session,
@@ -58,6 +82,7 @@ public sealed class WhispernetClientFacade
         if (_meshService is not null)
         {
             _meshService.GroupStateChanged -= OnMeshGroupStateChanged;
+            _meshService.RosterSyncReceived -= OnMeshRosterSyncReceived;
         }
 
         _session = session;
@@ -68,11 +93,36 @@ public sealed class WhispernetClientFacade
         if (_meshService is not null)
         {
             _meshService.GroupStateChanged += OnMeshGroupStateChanged;
+            _meshService.RosterSyncReceived += OnMeshRosterSyncReceived;
         }
+
+        if (_session is not null)
+        {
+            Avatars.EnsureAvatarInBackground(AvatarKind.Peer, _session.Profile.AuthorId.Value);
+        }
+        EnsureTrustedPeerAvatars();
     }
 
     private void OnMeshGroupStateChanged(GroupId groupId, GroupActivityState state)
         => GroupStateChanged?.Invoke(groupId, state);
+
+    private void OnMeshRosterSyncReceived(GroupRosterSyncPayload payload)
+    {
+        if (!Avatars.IsEnabled)
+        {
+            return;
+        }
+        Avatars.EnsureAvatarInBackground(AvatarKind.Group, payload.Manifest.GroupId.Value);
+        foreach (AuthorId modId in payload.Manifest.ModeratorPublicKeysSpkiBase64.Keys)
+        {
+            Avatars.EnsureAvatarInBackground(AvatarKind.Peer, modId.Value);
+        }
+        foreach (ModerationAction action in payload.MemberActions)
+        {
+            Avatars.EnsureAvatarInBackground(AvatarKind.Peer, action.TargetAuthorId.Value);
+            Avatars.EnsureAvatarInBackground(AvatarKind.Peer, action.SignerAuthorId.Value);
+        }
+    }
 
     // =========================================================================
     // 1. ACCOUNT FUNCTIONS
@@ -196,8 +246,22 @@ public sealed class WhispernetClientFacade
     // 2. GROUP & CHANNEL FUNCTIONS
     // =========================================================================
 
-    public Task<IReadOnlyList<GroupGovernanceState>> LoadSavedGroupsAsync(CancellationToken ct = default)
-        => _govService.LoadAllGroupsFromVaultAsync(RequireSession(), ct);
+    public async Task<IReadOnlyList<GroupGovernanceState>> LoadSavedGroupsAsync(CancellationToken ct = default)
+    {
+        IReadOnlyList<GroupGovernanceState> groups = await _govService.LoadAllGroupsFromVaultAsync(RequireSession(), ct).ConfigureAwait(false);
+        if (Avatars.IsEnabled)
+        {
+            foreach (GroupGovernanceState g in groups)
+            {
+                Avatars.EnsureAvatarInBackground(AvatarKind.Group, g.GroupId.Value);
+                foreach (AuthorId memberId in g.MemberStates.Keys)
+                {
+                    Avatars.EnsureAvatarInBackground(AvatarKind.Peer, memberId.Value);
+                }
+            }
+        }
+        return groups;
+    }
 
     public void LeaveGroupFromVault(GroupId groupId)
     {
@@ -237,6 +301,7 @@ public sealed class WhispernetClientFacade
         }
         _meshService?.RegisterGroup(gov);
         _dmService?.RegisterContactsFromGroup(gov);
+        Avatars.EnsureAvatarInBackground(AvatarKind.Group, gov.GroupId.Value);
         StatusChanged?.Invoke($"Created group '{gov.CurrentManifest.Title}'.");
         return gov;
     }

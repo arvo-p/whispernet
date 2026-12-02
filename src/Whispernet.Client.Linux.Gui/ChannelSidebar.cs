@@ -88,9 +88,10 @@ public sealed partial class WhispernetGuiWindow{
                             .Horizontal()
                             .Spacing(8)
                             .Children(
-                                new Border()
+                                (_userBarAvatarHost = new Border()
                                     .Size(34, 34)
                                     .CornerRadius(17)
+                                    .ClipToBounds(true)
                                     .Background(ColBlurple)
                                     .Child(
                                         new Label()
@@ -99,7 +100,7 @@ public sealed partial class WhispernetGuiWindow{
                                             .Bold()
                                             .Foreground(ColTextHeader)
                                             .Center()
-                                    ),
+                                    )),
                                 new StackPanel()
                                     .Vertical()
                                     .Spacing(1)
