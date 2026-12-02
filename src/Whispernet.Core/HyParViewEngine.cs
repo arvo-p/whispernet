@@ -9,12 +9,7 @@ public static class HyParViewEngine
 {
     private const string LogCat = "HyParView";
 
-    private static void EmitLog(
-        HyParViewState state,
-        List<OutAction> actions,
-        ProtocolLogLevel level,
-        string message)
-    {
+    private static void EmitLog( HyParViewState state, List<OutAction> actions, ProtocolLogLevel level, string message){
         string viewSummary = $"[Active={state.ActiveView.Count}/{state.Config.MaxActiveViewSize}, Passive={state.PassiveView.Count}/{state.Config.MaxPassiveViewSize}, Pending={state.PendingNeighbors.Count}, Busy={state.BusyPeers.Count}]";
         actions.Add(new OutAction.Log(level, LogCat, $"[Self={state.SelfId}] {message} {viewSummary}"));
     }
@@ -22,11 +17,9 @@ public static class HyParViewEngine
     /// <summary>
     /// Initie l'entrée du nœud dans le réseau en contactant un pair d'amorçage (ex: Raspberry Pi Point de Meeting).
     /// </summary>
-    public static IReadOnlyList<OutAction> InitiateJoin(HyParViewState state, NodeId contactNode)
-    {
+    public static IReadOnlyList<OutAction> InitiateJoin(HyParViewState state, NodeId contactNode){
         var actions = new List<OutAction>();
-        if (contactNode == state.SelfId)
-        {
+        if (contactNode == state.SelfId){
             EmitLog(state, actions, ProtocolLogLevel.Warning, $"InitiateJoin ignoré : contactNode ({contactNode}) == SelfId.");
             return actions;
         }
@@ -44,29 +37,18 @@ public static class HyParViewEngine
     /// Marque ou démarque un pair comme ayant une transmission de données en cours,
     /// afin d'éviter son éviction aléatoire de la Vue Active pendant un transfert.
     /// </summary>
-    public static void SetPeerBusy(HyParViewState state, NodeId peer, bool isBusy)
-    {
+    public static void SetPeerBusy(HyParViewState state, NodeId peer, bool isBusy){
         if (isBusy)
-        {
             if (state.ActiveView.Contains(peer))
-            {
                 state.BusyPeers.Add(peer);
-            }
-        }
         else
-        {
             state.BusyPeers.Remove(peer);
-        }
     }
 
     /// <summary>
     /// Point d'entrée unique pour le traitement d'un message HyParView reçu.
     /// </summary>
-    public static IReadOnlyList<OutAction> HandleMessage(
-        HyParViewState state,
-        HyParViewMessage message,
-        Random? rng = null)
-    {
+    public static IReadOnlyList<OutAction> HandleMessage( HyParViewState state, HyParViewMessage message, Random? rng = null){
         rng ??= Random.Shared;
         return message switch
         {
@@ -87,28 +69,19 @@ public static class HyParViewEngine
     /// 2. Ajoute le nouveau nœud dans la Vue Active.
     /// 3. Propage <c>FORWARD_JOIN(newNode, ttl = ARWL)</c> à tous les autres voisins actifs.
     /// </summary>
-    public static IReadOnlyList<OutAction> OnReceiveJoin(
-        HyParViewState state,
-        NodeId newNode,
-        NodeRole role = NodeRole.Peer,
-        Random? rng = null)
-    {
+    public static IReadOnlyList<OutAction> OnReceiveJoin( HyParViewState state, NodeId newNode, NodeRole role = NodeRole.Peer, Random? rng = null){
         rng ??= Random.Shared;
         var actions = new List<OutAction>();
         if (newNode == state.SelfId)
-        {
             return actions;
-        }
 
         state.KnownRoles[newNode] = role;
         EmitLog(state, actions, ProtocolLogLevel.Info, $"Réception JOIN de {newNode} (Role={role}).");
         AddNodeToActiveView(state, newNode, actions, rng);
 
         byte arwl = state.Config.ActiveRandomWalkLength;
-        foreach (NodeId peer in state.ActiveView)
-        {
-            if (peer != newNode)
-            {
+        foreach (NodeId peer in state.ActiveView){
+            if (peer != newNode){
                 EmitLog(state, actions, ProtocolLogLevel.Debug, $"Envoi FORWARD_JOIN(newNode={newNode}, ttl={arwl}) à {peer}.");
                 actions.Add(new OutAction.Send(
                     peer,
@@ -126,28 +99,17 @@ public static class HyParViewEngine
     /// - Si <c>ttl == PRWL</c> : on ajoute <c>newNode</c> dans notre Vue Passive.
     /// - Si <c>newNode</c> n'a pas été intégré à la Vue Active : on relaie <c>FORWARD_JOIN(newNode, ttl - 1)</c> à un voisin actif aléatoire (différent de l'émetteur).
     /// </summary>
-    public static IReadOnlyList<OutAction> OnReceiveForwardJoin(
-        HyParViewState state,
-        NodeId newNode,
-        byte ttl,
-        NodeId sender,
-        NodeRole role = NodeRole.Peer,
-        Random? rng = null)
-    {
+    public static IReadOnlyList<OutAction> OnReceiveForwardJoin( HyParViewState state, NodeId newNode, byte ttl, NodeId sender, NodeRole role = NodeRole.Peer, Random? rng = null){
         rng ??= Random.Shared;
         var actions = new List<OutAction>();
         if (newNode == state.SelfId)
-        {
             return actions;
-        }
 
         state.KnownRoles[newNode] = role;
         EmitLog(state, actions, ProtocolLogLevel.Debug, $"Réception FORWARD_JOIN(newNode={newNode}, ttl={ttl}) depuis {sender}.");
 
-        if (ttl == 0 || state.ActiveView.Count <= 1)
-        {
-            if (!state.ActiveView.Contains(newNode))
-            {
+        if (ttl == 0 || state.ActiveView.Count <= 1){
+            if (!state.ActiveView.Contains(newNode)){
                 EmitLog(state, actions, ProtocolLogLevel.Info, $"FORWARD_JOIN terminé (ttl={ttl}, ActiveCount={state.ActiveView.Count}) -> intégration de {newNode} dans ActiveView.");
                 AddNodeToActiveView(state, newNode, actions, rng);
                 actions.Add(new OutAction.Connect(newNode));
@@ -159,8 +121,7 @@ public static class HyParViewEngine
             return actions;
         }
 
-        if (ttl == state.Config.PassiveRandomWalkLength)
-        {
+        if (ttl == state.Config.PassiveRandomWalkLength){
             EmitLog(state, actions, ProtocolLogLevel.Debug, $"FORWARD_JOIN atteint PRWL (ttl={ttl}) -> ajout de {newNode} dans PassiveView.");
             AddNodeToPassiveView(state, newNode, actions, rng);
         }
@@ -170,8 +131,7 @@ public static class HyParViewEngine
             .Where(p => p != sender && p != newNode)
             .ToList();
 
-        if (candidates.Count > 0)
-        {
+        if (candidates.Count > 0){
             NodeId nextHop = candidates[rng.Next(candidates.Count)];
             EmitLog(state, actions, ProtocolLogLevel.Trace, $"Relais FORWARD_JOIN(newNode={newNode}, ttl={ttl - 1}) vers {nextHop}.");
             actions.Add(new OutAction.Send(
@@ -179,8 +139,7 @@ public static class HyParViewEngine
                 new NetworkMessage.HyParView(
                     new HyParViewMessage.ForwardJoin(newNode, (byte)(ttl - 1), state.SelfId, role))));
         }
-        else if (!state.ActiveView.Contains(newNode))
-        {
+        else if (!state.ActiveView.Contains(newNode)){
             // Impasse dans la marche aléatoire : intégrer newNode directement
             EmitLog(state, actions, ProtocolLogLevel.Info, $"Impasse FORWARD_JOIN (aucun autre voisin) -> intégration directe de {newNode} dans ActiveView.");
             AddNodeToActiveView(state, newNode, actions, rng);
@@ -199,19 +158,11 @@ public static class HyParViewEngine
     /// - Si <c>highPriority</c> est vrai ou si la Vue Active n'est pas pleine : on accepte <c>sender</c> (en évinçant un pair aléatoire si nécessaire) et on répond <c>NeighborAck(Accepted: true)</c>.
     /// - Sinon : on refuse avec <c>NeighborAck(Accepted: false)</c>.
     /// </summary>
-    public static IReadOnlyList<OutAction> OnReceiveNeighbor(
-        HyParViewState state,
-        NodeId sender,
-        bool highPriority,
-        NodeRole role = NodeRole.Peer,
-        Random? rng = null)
-    {
+    public static IReadOnlyList<OutAction> OnReceiveNeighbor( HyParViewState state, NodeId sender, bool highPriority, NodeRole role = NodeRole.Peer, Random? rng = null){
         rng ??= Random.Shared;
         var actions = new List<OutAction>();
         if (sender == state.SelfId)
-        {
             return actions;
-        }
 
         state.KnownRoles[sender] = role;
         state.PendingNeighbors.Remove(sender);
@@ -244,25 +195,17 @@ public static class HyParViewEngine
     /// - Si accepté : on intègre <c>sender</c> dans la Vue Active.
     /// - Si refusé : on ferme la connexion temporaire et on essaie un autre candidat de la Vue Passive.
     /// </summary>
-    public static IReadOnlyList<OutAction> OnReceiveNeighborAck(
-        HyParViewState state,
-        NodeId sender,
-        bool accepted,
-        NodeRole role = NodeRole.Peer,
-        Random? rng = null)
-    {
+    public static IReadOnlyList<OutAction> OnReceiveNeighborAck( HyParViewState state, NodeId sender, bool accepted, NodeRole role = NodeRole.Peer, Random? rng = null){
         rng ??= Random.Shared;
         var actions = new List<OutAction>();
         state.PendingNeighbors.Remove(sender);
         state.KnownRoles[sender] = role;
 
-        if (accepted)
-        {
+        if (accepted){
             EmitLog(state, actions, ProtocolLogLevel.Info, $"Réception NEIGHBOR_ACK(accepted=true) de {sender} -> ajout à ActiveView.");
             AddNodeToActiveView(state, sender, actions, rng);
         }
-        else
-        {
+        else{
             EmitLog(state, actions, ProtocolLogLevel.Warning, $"Réception NEIGHBOR_ACK(accepted=false) de {sender} -> fermeture et essai d'un autre candidat de PassiveView.");
             PeerCacheEngine.RecordPeerFailure(state, sender, DateTimeOffset.UtcNow, actions);
             actions.Add(new OutAction.CloseConnection(sender));
@@ -277,16 +220,11 @@ public static class HyParViewEngine
     /// Retire <c>sender</c> de la Vue Active, l'ajoute à la Vue Passive, notifie Plumtree (<c>NeighborDown</c>)
     /// et tente de promouvoir un remplaçant si besoin.
     /// </summary>
-    public static IReadOnlyList<OutAction> OnReceiveDisconnect(
-        HyParViewState state,
-        NodeId sender,
-        Random? rng = null)
-    {
+    public static IReadOnlyList<OutAction> OnReceiveDisconnect( HyParViewState state, NodeId sender, Random? rng = null){
         rng ??= Random.Shared;
         var actions = new List<OutAction>();
 
-        if (state.ActiveView.Remove(sender))
-        {
+        if (state.ActiveView.Remove(sender)){
             state.BusyPeers.Remove(sender);
             EmitLog(state, actions, ProtocolLogLevel.Info, $"Réception DISCONNECT de {sender} -> déplacé vers PassiveView.");
             actions.Add(new OutAction.NeighborDown(sender));
@@ -312,11 +250,7 @@ public static class HyParViewEngine
     /// 2. Émet <c>NeighborDown(deadPeer)</c> pour que Plumtree mette à jour <c>eager_peers</c> et <c>lazy_peers</c>.
     /// 3. Pioche un candidat aléatoire dans la Vue Passive et envoie <c>NEIGHBOR(high_priority)</c>.
     /// </summary>
-    public static IReadOnlyList<OutAction> OnConnectionLost(
-        HyParViewState state,
-        NodeId deadPeer,
-        Random? rng = null)
-    {
+    public static IReadOnlyList<OutAction> OnConnectionLost( HyParViewState state, NodeId deadPeer, Random? rng = null){
         rng ??= Random.Shared;
         var actions = new List<OutAction>();
         bool wasPending = state.PendingNeighbors.Remove(deadPeer);

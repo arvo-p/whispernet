@@ -28,6 +28,17 @@ public sealed partial class WhispernetGuiWindow
             .ToolTip("Whisper Home")
             .OnClick(() => SwitchActiveGroup("general", "Whisper Home"));
 
+        _feedRailBtn = new Button()
+            .Content("F")
+            .Size(48, 48)
+            .Background(ColChatBg)
+            .Foreground(ColTextHeader)
+            .FontSize(18)
+            .Bold()
+            .CornerRadius(24)
+            .ToolTip("Feed")
+            .OnClick(OpenFeedPage);
+
         var divider = new Border()
             .Height(2)
             .Width(32)
@@ -51,6 +62,7 @@ public sealed partial class WhispernetGuiWindow
             .Padding(12, 14)
             .Children(
                 _homeRailBtn.CenterHorizontal(),
+                _feedRailBtn.CenterHorizontal(),
                 divider,
                 _serverRailIconsStack,
                 addGroupButton.CenterHorizontal()

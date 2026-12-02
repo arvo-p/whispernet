@@ -76,16 +76,10 @@ public static class CausalDagEngine
     /// <summary>
     /// Calcule l'identifiant unique event_id (32 octets SHA-256) à partir de la liste ordonnée des parents et du payload.
     /// </summary>
-    public static byte[] ComputeEventId(
-        IReadOnlyList<byte[]> parents,
-        ReadOnlySpan<byte> payload,
-        int maxParents = MaxParents)
-    {
+    public static byte[] ComputeEventId( IReadOnlyList<byte[]> parents, ReadOnlySpan<byte> payload, int maxParents = MaxParents){
         ArgumentNullException.ThrowIfNull(parents);
         if (parents.Count > maxParents)
-        {
             throw new ArgumentException($"An event cannot have more than {maxParents} parents.", nameof(parents));
-        }
 
         int totalLen = 4 + (parents.Count * HashSizeBytes) + 4 + payload.Length;
         byte[] buffer = new byte[totalLen];
@@ -138,28 +132,18 @@ public static class CausalDagEngine
         var stack = new Stack<string>();
 
         foreach (string headId in remoteHeadIds)
-        {
             if (state.EventsById.ContainsKey(headId) && knownByRemote.Add(headId))
-            {
                 stack.Push(headId);
-            }
-        }
 
-        while (stack.Count > 0)
-        {
+        while (stack.Count > 0){
             string currentId = stack.Pop();
             if (!state.EventsById.TryGetValue(currentId, out TEvent? evt))
-            {
                 continue;
-            }
 
-            foreach (byte[] parentBytes in evt.Parents)
-            {
+            foreach (byte[] parentBytes in evt.Parents){
                 string parentHex = Convert.ToHexStringLower(parentBytes);
                 if (state.EventsById.ContainsKey(parentHex) && knownByRemote.Add(parentHex))
-                {
                     stack.Push(parentHex);
-                }
             }
         }
 
@@ -169,20 +153,14 @@ public static class CausalDagEngine
         {
             TEvent evt = state.SortedHistory[i];
             if (knownByRemote.Contains(evt.EventIdHex))
-            {
                 continue;
-            }
 
             if (minTimestampMs is ulong minTs && evt.TimestampMs < minTs)
-            {
                 continue;
-            }
 
             slice.Add(evt);
             if (maxMessages is int limit && slice.Count >= limit)
-            {
                 break;
-            }
         }
 
         slice.Reverse();

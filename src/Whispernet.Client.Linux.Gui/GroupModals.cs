@@ -14,7 +14,7 @@ public sealed partial class WhispernetGuiWindow
     private Element BuildMainWorkspaceGrid()
     {
         var columnsGrid = new Grid()
-            .Columns("72,256,*,272")
+            .Columns("72,236,*,252")
             .Rows("*")
             .Children(
                 BuildServerRailColumn().Column(0),
@@ -63,24 +63,12 @@ public sealed partial class WhispernetGuiWindow
     {
         _groupModalMode = GroupModalMode.Closed;
         if (_groupModalOverlay is not null)
-        {
             _groupModalOverlay.IsVisible = false;
-        }
     }
 
-    private void OpenMemberProfileModal(
-        AuthorId memberId,
-        string displayName,
-        MemberStatus status,
-        bool isOnline,
-        NodeId? nodeId,
-        bool canModerate,
-        bool isSelf)
-    {
+    private void OpenMemberProfileModal( AuthorId memberId, string displayName, MemberStatus status, bool isOnline, NodeId? nodeId, bool canModerate, bool isSelf){
         if (_groupModalCardHost is null || _groupModalOverlay is null)
-        {
             return;
-        }
 
         string irohTicketOrNode = isSelf && _transport is not null && !string.IsNullOrWhiteSpace(_transport.SelfTicket)
             ? _transport.SelfTicket
@@ -230,7 +218,7 @@ public sealed partial class WhispernetGuiWindow
             {
                 actionsRow.Add(
                     new Button()
-                        .Content("Add Friend")
+                        .Content("Add Trusted Peer")
                         .Background(ColGreen)
                         .Foreground(ColTextHeader)
                         .FontSize(11)
@@ -359,7 +347,7 @@ public sealed partial class WhispernetGuiWindow
             .Vertical()
             .Spacing(10)
             .Children(
-                new Label().Text("Add Friend").FontSize(18).Bold().Foreground(ColTextHeader),
+                new Label().Text("Add Trusted Peer").FontSize(18).Bold().Foreground(ColTextHeader),
                 new Label().Text("YOUR FRIEND LINK").FontSize(10).Bold().Foreground(ColTextMuted),
                 new Border()
                     .Background(ColCardBg)
@@ -378,7 +366,7 @@ public sealed partial class WhispernetGuiWindow
                         TryCopyToClipboard(myLink);
                         SetStatus("Copied your whispernet://friend/... link to clipboard.");
                     }),
-                new Label().Text("SEND FRIEND REQUEST BY LINK").FontSize(10).Bold().Foreground(ColTextMuted),
+                new Label().Text("SEND TRUST REQUEST BY LINK").FontSize(10).Bold().Foreground(ColTextMuted),
                 linkBox,
                 errLabel,
                 new StackPanel()

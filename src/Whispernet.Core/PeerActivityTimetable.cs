@@ -129,12 +129,9 @@ public static class PeerActivityTimetable
         return Math.Clamp(0.80 * dayWeightedSim + 0.20 * currentWindowFactor, 0.0, 1.0);
     }
 
-    public static double CosineSimilarity(ReadOnlySpan<double> a, ReadOnlySpan<double> b)
-    {
+    public static double CosineSimilarity(ReadOnlySpan<double> a, ReadOnlySpan<double> b){
         if (a.Length != b.Length || a.Length == 0)
-        {
             return 0.0;
-        }
 
         double dot = 0.0;
         double normA = 0.0;

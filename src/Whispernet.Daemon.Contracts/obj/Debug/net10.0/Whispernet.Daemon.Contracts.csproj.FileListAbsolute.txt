@@ -1,0 +1,16 @@
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/bin/Debug/net10.0/Whispernet.Daemon.Contracts.deps.json
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/bin/Debug/net10.0/Whispernet.Daemon.Contracts.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/bin/Debug/net10.0/Whispernet.Daemon.Contracts.pdb
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/bin/Debug/net10.0/Whispernet.Core.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/bin/Debug/net10.0/Whispernet.Core.pdb
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/Whispernet.Daemon.Contracts.csproj.AssemblyReference.cache
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/Whispernet.Daemon.Contracts.GeneratedMSBuildEditorConfig.editorconfig
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/Whispernet.Daemon.Contracts.AssemblyInfoInputs.cache
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/Whispernet.Daemon.Contracts.AssemblyInfo.cs
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/Whispernet.Daemon.Contracts.csproj.CoreCompileInputs.cache
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/Whispernet.Daemon.Contracts.sourcelink.json
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/Whispern.09D95CA9.Up2Date
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/Whispernet.Daemon.Contracts.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/refint/Whispernet.Daemon.Contracts.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/Whispernet.Daemon.Contracts.pdb
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/ref/Whispernet.Daemon.Contracts.dll

@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "4dsT2ks5dsM=",
+  "success": true,
+  "projectFilePath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Transport.Iroh/Whispernet.Transport.Iroh.csproj",
+  "expectedPackageFiles": [
+    "/home/arvo/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.14/microsoft.aspnetcore.app.ref.10.0.14.nupkg.sha512"
+  ],
+  "logs": []
+}

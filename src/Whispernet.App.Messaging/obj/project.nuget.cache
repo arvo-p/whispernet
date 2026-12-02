@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "Z4nzv/FvX+I=",
+  "success": true,
+  "projectFilePath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.App.Messaging/Whispernet.App.Messaging.csproj",
+  "expectedPackageFiles": [
+    "/home/arvo/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.14/microsoft.aspnetcore.app.ref.10.0.14.nupkg.sha512"
+  ],
+  "logs": []
+}

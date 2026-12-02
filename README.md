@@ -99,8 +99,6 @@ Il faudrait faire l'application WPF ([`Whispernet.Client.Wpf`](src/Whispernet.Cl
 - **Mécanisme d'amis & maillage organique (`FriendService`)** :
   - Demandes d'amis signées (in-band depuis les profils de groupe ou via liens `whispernet://friend/...`), états persistés (`vault/friends.json`), protocole *Accept / Reject / Remove*, et exposition via `IFriendDirectory` + maillage organique (`FriendMeshConversationId`) réutilisable par d'autres applications (ex. `App.Feed`).
   - Dans *Whisper Home*, la barre de droite affiche les onglets **Friends** (amis acceptés + demandes envoyées en attente) et **Pending (N)** (demandes entrantes à accepter/refuser).
-  - Un mode `[TEST-ONLY]` de boucle locale (`test-loopback-friend-inbox` / `test-loopback-dm-inbox`) permet de tester plusieurs comptes sur le même démon local.
-
 ---
 
 ## Notes pour les collaborateurs sous Windows

@@ -1,0 +1,12 @@
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/bin/Debug/net10.0/Whispernet.Core.deps.json
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/bin/Debug/net10.0/Whispernet.Core.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/bin/Debug/net10.0/Whispernet.Core.pdb
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/Whispernet.Core.GeneratedMSBuildEditorConfig.editorconfig
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/Whispernet.Core.AssemblyInfoInputs.cache
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/Whispernet.Core.AssemblyInfo.cs
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/Whispernet.Core.csproj.CoreCompileInputs.cache
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/Whispernet.Core.sourcelink.json
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/Whispernet.Core.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/refint/Whispernet.Core.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/Whispernet.Core.pdb
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/ref/Whispernet.Core.dll

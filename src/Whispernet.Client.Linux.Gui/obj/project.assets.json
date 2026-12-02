@@ -1,0 +1,978 @@
+{
+  "version": 3,
+  "targets": {
+    "net10.0": {
+      "Aprillz.MewUI/0.22.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewUI.Backend.Direct2D": "0.22.1",
+          "Aprillz.MewUI.Backend.Gdi": "0.22.1",
+          "Aprillz.MewUI.Backend.MewVG.MacOS": "0.22.1",
+          "Aprillz.MewUI.Backend.MewVG.Win32": "0.22.1",
+          "Aprillz.MewUI.Backend.MewVG.X11": "0.22.1",
+          "Aprillz.MewUI.Core": "0.22.1",
+          "Aprillz.MewUI.Platform.MacOS": "0.22.1",
+          "Aprillz.MewUI.Platform.Win32": "0.22.1",
+          "Aprillz.MewUI.Platform.X11": "0.22.1"
+        },
+        "build": {
+          "buildTransitive/Aprillz.MewUI.targets": {}
+        }
+      },
+      "Aprillz.MewUI.Backend.Direct2D/0.22.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewUI.Core": "0.22.1",
+          "Aprillz.MewUI.Platform.Win32": "0.22.1"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewUI.Backend.Direct2D.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewUI.Backend.Direct2D.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Aprillz.MewUI.Backend.Gdi/0.22.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewUI.Core": "0.22.1",
+          "Aprillz.MewUI.Platform.Win32": "0.22.1"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewUI.Backend.Gdi.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewUI.Backend.Gdi.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Aprillz.MewUI.Backend.MewVG.MacOS/0.22.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewUI.Core": "0.22.1",
+          "Aprillz.MewUI.Platform.MacOS": "0.22.1",
+          "Aprillz.MewVG.Core": "0.10.1",
+          "Aprillz.MewVG.Metal": "0.10.1"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewUI.Backend.MewVG.MacOS.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewUI.Backend.MewVG.MacOS.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Aprillz.MewUI.Backend.MewVG.Win32/0.22.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewUI.Core": "0.22.1",
+          "Aprillz.MewUI.Platform.Win32": "0.22.1",
+          "Aprillz.MewVG.Core": "0.10.1",
+          "Aprillz.MewVG.GL": "0.10.1"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewUI.Backend.MewVG.Win32.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewUI.Backend.MewVG.Win32.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Aprillz.MewUI.Backend.MewVG.X11/0.22.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewUI.Core": "0.22.1",
+          "Aprillz.MewUI.Platform.X11": "0.22.1",
+          "Aprillz.MewVG.Core": "0.10.1",
+          "Aprillz.MewVG.GL": "0.10.1"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewUI.Backend.MewVG.X11.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewUI.Backend.MewVG.X11.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Aprillz.MewUI.Core/0.22.1": {
+        "type": "package",
+        "compile": {
+          "lib/net10.0/Aprillz.MewUI.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewUI.dll": {
+            "related": ".xml"
+          }
+        },
+        "build": {
+          "buildTransitive/Aprillz.MewUI.Core.targets": {}
+        }
+      },
+      "Aprillz.MewUI.Platform.MacOS/0.22.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewUI.Core": "0.22.1"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewUI.Platform.MacOS.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewUI.Platform.MacOS.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Aprillz.MewUI.Platform.Win32/0.22.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewUI.Core": "0.22.1"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewUI.Platform.Win32.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewUI.Platform.Win32.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Aprillz.MewUI.Platform.X11/0.22.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewUI.Core": "0.22.1",
+          "Tmds.DBus.Protocol": "0.94.2"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewUI.Platform.X11.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewUI.Platform.X11.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Aprillz.MewVG.Core/0.10.1": {
+        "type": "package",
+        "compile": {
+          "lib/net10.0/Aprillz.MewVG.Core.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewVG.Core.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Aprillz.MewVG.GL/0.10.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewVG.Core": "0.10.1"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewVG.GL.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewVG.GL.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Aprillz.MewVG.Metal/0.10.1": {
+        "type": "package",
+        "dependencies": {
+          "Aprillz.MewVG.Core": "0.10.1"
+        },
+        "compile": {
+          "lib/net10.0/Aprillz.MewVG.Metal.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Aprillz.MewVG.Metal.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Tmds.DBus.Protocol/0.95.2": {
+        "type": "package",
+        "compile": {
+          "lib/net9.0/Tmds.DBus.Protocol.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net9.0/Tmds.DBus.Protocol.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "N0.IrohNet/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "compile": {
+          "bin/placeholder/N0.IrohNet.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/N0.IrohNet.dll": {}
+        }
+      },
+      "Whispernet.App.Messaging/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "Whispernet.Core": "1.0.0",
+          "Whispernet.Transport.Iroh": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Whispernet.App.Messaging.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Whispernet.App.Messaging.dll": {}
+        }
+      },
+      "Whispernet.Core/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "compile": {
+          "bin/placeholder/Whispernet.Core.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Whispernet.Core.dll": {}
+        }
+      },
+      "Whispernet.Daemon.Client/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "Tmds.DBus.Protocol": "0.95.2",
+          "Whispernet.Core": "1.0.0",
+          "Whispernet.Daemon.Contracts": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Whispernet.Daemon.Client.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Whispernet.Daemon.Client.dll": {}
+        }
+      },
+      "Whispernet.Daemon.Contracts/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "Whispernet.Core": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Whispernet.Daemon.Contracts.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Whispernet.Daemon.Contracts.dll": {}
+        }
+      },
+      "Whispernet.Transport.Iroh/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "N0.IrohNet": "1.0.0",
+          "Whispernet.Core": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Whispernet.Transport.Iroh.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Whispernet.Transport.Iroh.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Aprillz.MewUI/0.22.1": {
+      "sha512": "dSBrv+1LDLwwXNK7TVRpyttbsVmmqz9Goirw2kf56f0YNj4cxRYqYoki7618zE5hbQGj+x/l2V02IJWz1wcn0Q==",
+      "type": "package",
+      "path": "aprillz.mewui/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "aprillz.mewui.0.22.1.nupkg.sha512",
+        "aprillz.mewui.nuspec",
+        "buildTransitive/Aprillz.MewUI.targets",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewUI.Backend.Direct2D/0.22.1": {
+      "sha512": "KpvsZ2Y7ZLyXqXjS0eZa67WM9ioid5FbCX7ERuwG/P2o0XMtvM0NEsxtCwGy1wbIgX+tXAz8eTZgq/KV2ATu3Q==",
+      "type": "package",
+      "path": "aprillz.mewui.backend.direct2d/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "aprillz.mewui.backend.direct2d.0.22.1.nupkg.sha512",
+        "aprillz.mewui.backend.direct2d.nuspec",
+        "lib/net10.0/Aprillz.MewUI.Backend.Direct2D.dll",
+        "lib/net10.0/Aprillz.MewUI.Backend.Direct2D.xml",
+        "lib/net8.0/Aprillz.MewUI.Backend.Direct2D.dll",
+        "lib/net8.0/Aprillz.MewUI.Backend.Direct2D.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewUI.Backend.Gdi/0.22.1": {
+      "sha512": "fva2n+6vdbEMI22/eFq86bsjlGPyuXMJ2TvwRoauW6sArhTEG3Iqra/Y4GEBRWyX+GU0I+IW4rLKgXZgtvrrZg==",
+      "type": "package",
+      "path": "aprillz.mewui.backend.gdi/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "aprillz.mewui.backend.gdi.0.22.1.nupkg.sha512",
+        "aprillz.mewui.backend.gdi.nuspec",
+        "lib/net10.0/Aprillz.MewUI.Backend.Gdi.dll",
+        "lib/net10.0/Aprillz.MewUI.Backend.Gdi.xml",
+        "lib/net8.0/Aprillz.MewUI.Backend.Gdi.dll",
+        "lib/net8.0/Aprillz.MewUI.Backend.Gdi.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewUI.Backend.MewVG.MacOS/0.22.1": {
+      "sha512": "//KNBNeGzt63x7vNl75C+9qrk/hZCM7FJBpmtgYmCIdh3TeZk1u5hutpEFpn++WzsHpShGpcoKP+KNy6C4QlOw==",
+      "type": "package",
+      "path": "aprillz.mewui.backend.mewvg.macos/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "aprillz.mewui.backend.mewvg.macos.0.22.1.nupkg.sha512",
+        "aprillz.mewui.backend.mewvg.macos.nuspec",
+        "lib/net10.0/Aprillz.MewUI.Backend.MewVG.MacOS.dll",
+        "lib/net10.0/Aprillz.MewUI.Backend.MewVG.MacOS.xml",
+        "lib/net8.0/Aprillz.MewUI.Backend.MewVG.MacOS.dll",
+        "lib/net8.0/Aprillz.MewUI.Backend.MewVG.MacOS.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewUI.Backend.MewVG.Win32/0.22.1": {
+      "sha512": "R97CNSpV8FUWI5ricElEoSqIecW05XmOGv5W/dzj1QQVdlBFFdlhHccNVW++mC3A0Mqa3JjEZwK5AyS91ebvLQ==",
+      "type": "package",
+      "path": "aprillz.mewui.backend.mewvg.win32/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "aprillz.mewui.backend.mewvg.win32.0.22.1.nupkg.sha512",
+        "aprillz.mewui.backend.mewvg.win32.nuspec",
+        "lib/net10.0/Aprillz.MewUI.Backend.MewVG.Win32.dll",
+        "lib/net10.0/Aprillz.MewUI.Backend.MewVG.Win32.xml",
+        "lib/net8.0/Aprillz.MewUI.Backend.MewVG.Win32.dll",
+        "lib/net8.0/Aprillz.MewUI.Backend.MewVG.Win32.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewUI.Backend.MewVG.X11/0.22.1": {
+      "sha512": "H5C1j94CwjreyCQ/PiJZ84FBauO7rOodZTnB1wirVuL1JFa928MDxerhUZHioN7bcAvDa6ftrnlCQHYxevz3TA==",
+      "type": "package",
+      "path": "aprillz.mewui.backend.mewvg.x11/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "aprillz.mewui.backend.mewvg.x11.0.22.1.nupkg.sha512",
+        "aprillz.mewui.backend.mewvg.x11.nuspec",
+        "lib/net10.0/Aprillz.MewUI.Backend.MewVG.X11.dll",
+        "lib/net10.0/Aprillz.MewUI.Backend.MewVG.X11.xml",
+        "lib/net8.0/Aprillz.MewUI.Backend.MewVG.X11.dll",
+        "lib/net8.0/Aprillz.MewUI.Backend.MewVG.X11.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewUI.Core/0.22.1": {
+      "sha512": "+X6xnOzVYtsbSd87Ekku9qphyFvZEcTsxbKQAlj+bseDAqOenbVe1/oOxaqkFzNxlnYO50R4+6+qhzv/tCyv+A==",
+      "type": "package",
+      "path": "aprillz.mewui.core/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "analyzers/dotnet/cs/Aprillz.MewUI.Analyzers.dll",
+        "analyzers/dotnet/roslyn4.12/cs/Aprillz.MewUI.Generators.dll",
+        "aprillz.mewui.core.0.22.1.nupkg.sha512",
+        "aprillz.mewui.core.nuspec",
+        "buildTransitive/Aprillz.MewUI.Core.targets",
+        "buildTransitive/MewUIPreview.targets",
+        "buildTransitive/MewUIPreviewInit.cs",
+        "buildTransitive/preview/net10.0/Aprillz.MewUI.Preview.dll",
+        "buildTransitive/preview/net8.0/Aprillz.MewUI.Preview.dll",
+        "lib/net10.0/Aprillz.MewUI.dll",
+        "lib/net10.0/Aprillz.MewUI.xml",
+        "lib/net8.0/Aprillz.MewUI.dll",
+        "lib/net8.0/Aprillz.MewUI.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewUI.Platform.MacOS/0.22.1": {
+      "sha512": "76U45a2WLwcE5lNNnP31qgtEqeI2GFrU0P60vXyqokk/AO0phTWFXMXQuXLrJcIa/Rn2i7j9I6Hw9/j6IevNsg==",
+      "type": "package",
+      "path": "aprillz.mewui.platform.macos/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "aprillz.mewui.platform.macos.0.22.1.nupkg.sha512",
+        "aprillz.mewui.platform.macos.nuspec",
+        "lib/net10.0/Aprillz.MewUI.Platform.MacOS.dll",
+        "lib/net10.0/Aprillz.MewUI.Platform.MacOS.xml",
+        "lib/net8.0/Aprillz.MewUI.Platform.MacOS.dll",
+        "lib/net8.0/Aprillz.MewUI.Platform.MacOS.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewUI.Platform.Win32/0.22.1": {
+      "sha512": "xX1jyqTSq6KGXdUsFNJz8CHdWzUJGWK7Rvbp2FdoXVeHjB+I20PYtB+Apr7Ubh0fF1F2gmBcqgn49EKJ5Q2rCA==",
+      "type": "package",
+      "path": "aprillz.mewui.platform.win32/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "aprillz.mewui.platform.win32.0.22.1.nupkg.sha512",
+        "aprillz.mewui.platform.win32.nuspec",
+        "lib/net10.0/Aprillz.MewUI.Platform.Win32.dll",
+        "lib/net10.0/Aprillz.MewUI.Platform.Win32.xml",
+        "lib/net8.0/Aprillz.MewUI.Platform.Win32.dll",
+        "lib/net8.0/Aprillz.MewUI.Platform.Win32.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewUI.Platform.X11/0.22.1": {
+      "sha512": "H8cS4J9UcT0lncLZ42ytU73OM+r8A4ol3VG6Gas+ywN0iN4mwTDDsLk9OSwKd9omAhA486TBxNiyjkqoqXHPIw==",
+      "type": "package",
+      "path": "aprillz.mewui.platform.x11/0.22.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "aprillz.mewui.platform.x11.0.22.1.nupkg.sha512",
+        "aprillz.mewui.platform.x11.nuspec",
+        "lib/net10.0/Aprillz.MewUI.Platform.X11.dll",
+        "lib/net10.0/Aprillz.MewUI.Platform.X11.xml",
+        "lib/net8.0/Aprillz.MewUI.Platform.X11.dll",
+        "lib/net8.0/Aprillz.MewUI.Platform.X11.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewVG.Core/0.10.1": {
+      "sha512": "/FYnIokX9hm2COIXfDcQP1qeyGyK47OtqYQ+JLUMrc6Ra9y9yL58qFd00boLaqPd+ydZYlkAh1MNVFZ3j4X60A==",
+      "type": "package",
+      "path": "aprillz.mewvg.core/0.10.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "aprillz.mewvg.core.0.10.1.nupkg.sha512",
+        "aprillz.mewvg.core.nuspec",
+        "lib/net10.0/Aprillz.MewVG.Core.dll",
+        "lib/net10.0/Aprillz.MewVG.Core.xml",
+        "lib/net8.0/Aprillz.MewVG.Core.dll",
+        "lib/net8.0/Aprillz.MewVG.Core.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewVG.GL/0.10.1": {
+      "sha512": "UnqUpJgiK0Dgt9KEHgAv4qRSwT7uRbC9s7BNxEE6Gn6yeUF/Qz6T4zUokBhBQ7zYiEvmmjYIXWk455d/F8nbCg==",
+      "type": "package",
+      "path": "aprillz.mewvg.gl/0.10.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "aprillz.mewvg.gl.0.10.1.nupkg.sha512",
+        "aprillz.mewvg.gl.nuspec",
+        "lib/net10.0/Aprillz.MewVG.GL.dll",
+        "lib/net10.0/Aprillz.MewVG.GL.xml",
+        "lib/net8.0/Aprillz.MewVG.GL.dll",
+        "lib/net8.0/Aprillz.MewVG.GL.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Aprillz.MewVG.Metal/0.10.1": {
+      "sha512": "Mow5lukEZegML5cF/tg/JNbkws9rPfoBVaSJJ3iL/ezYCErkY9S1uf538IghbwcoAdV95mu1bn+OC9N77jM3qg==",
+      "type": "package",
+      "path": "aprillz.mewvg.metal/0.10.1",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NUGET_README.md",
+        "aprillz.mewvg.metal.0.10.1.nupkg.sha512",
+        "aprillz.mewvg.metal.nuspec",
+        "lib/net10.0/Aprillz.MewVG.Metal.dll",
+        "lib/net10.0/Aprillz.MewVG.Metal.xml",
+        "lib/net8.0/Aprillz.MewVG.Metal.dll",
+        "lib/net8.0/Aprillz.MewVG.Metal.xml",
+        "logo_c-256.png"
+      ]
+    },
+    "Tmds.DBus.Protocol/0.95.2": {
+      "sha512": "4zlJSYYZGCKnF5xE1L5VEm5YsfjLTz5jlWBgvBxHA7yk8Lnys/6WWpeD+CWmNm4QmawR+x0xIbGGZNcMxcy8nQ==",
+      "type": "package",
+      "path": "tmds.dbus.protocol/0.95.2",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon_128.png",
+        "lib/net6.0/Tmds.DBus.Protocol.dll",
+        "lib/net6.0/Tmds.DBus.Protocol.xml",
+        "lib/net8.0/Tmds.DBus.Protocol.dll",
+        "lib/net8.0/Tmds.DBus.Protocol.xml",
+        "lib/net9.0/Tmds.DBus.Protocol.dll",
+        "lib/net9.0/Tmds.DBus.Protocol.xml",
+        "lib/netstandard2.0/Tmds.DBus.Protocol.dll",
+        "lib/netstandard2.0/Tmds.DBus.Protocol.xml",
+        "lib/netstandard2.1/Tmds.DBus.Protocol.dll",
+        "lib/netstandard2.1/Tmds.DBus.Protocol.xml",
+        "tmds.dbus.protocol.0.95.2.nupkg.sha512",
+        "tmds.dbus.protocol.nuspec"
+      ]
+    },
+    "N0.IrohNet/1.0.0": {
+      "type": "project",
+      "path": "../../N0.IrohNet/N0.IrohNet/N0.IrohNet.csproj",
+      "msbuildProject": "../../N0.IrohNet/N0.IrohNet/N0.IrohNet.csproj"
+    },
+    "Whispernet.App.Messaging/1.0.0": {
+      "type": "project",
+      "path": "../Whispernet.App.Messaging/Whispernet.App.Messaging.csproj",
+      "msbuildProject": "../Whispernet.App.Messaging/Whispernet.App.Messaging.csproj"
+    },
+    "Whispernet.Core/1.0.0": {
+      "type": "project",
+      "path": "../Whispernet.Core/Whispernet.Core.csproj",
+      "msbuildProject": "../Whispernet.Core/Whispernet.Core.csproj"
+    },
+    "Whispernet.Daemon.Client/1.0.0": {
+      "type": "project",
+      "path": "../Whispernet.Daemon.Client/Whispernet.Daemon.Client.csproj",
+      "msbuildProject": "../Whispernet.Daemon.Client/Whispernet.Daemon.Client.csproj"
+    },
+    "Whispernet.Daemon.Contracts/1.0.0": {
+      "type": "project",
+      "path": "../Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj",
+      "msbuildProject": "../Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj"
+    },
+    "Whispernet.Transport.Iroh/1.0.0": {
+      "type": "project",
+      "path": "../Whispernet.Transport.Iroh/Whispernet.Transport.Iroh.csproj",
+      "msbuildProject": "../Whispernet.Transport.Iroh/Whispernet.Transport.Iroh.csproj"
+    }
+  },
+  "projectFileDependencyGroups": {
+    "net10.0": [
+      "Aprillz.MewUI >= 0.22.1",
+      "Whispernet.App.Messaging >= 1.0.0",
+      "Whispernet.Core >= 1.0.0",
+      "Whispernet.Daemon.Client >= 1.0.0",
+      "Whispernet.Daemon.Contracts >= 1.0.0",
+      "Whispernet.Transport.Iroh >= 1.0.0"
+    ]
+  },
+  "packageFolders": {
+    "/home/arvo/.nuget/packages/": {}
+  },
+  "project": {
+    "version": "1.0.0",
+    "restore": {
+      "projectUniqueName": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/Whispernet.Client.Linux.Gui.csproj",
+      "projectName": "Whispernet.Client.Linux.Gui",
+      "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/Whispernet.Client.Linux.Gui.csproj",
+      "packagesPath": "/home/arvo/.nuget/packages/",
+      "outputPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/obj/",
+      "projectStyle": "PackageReference",
+      "configFilePaths": [
+        "/home/arvo/.nuget/NuGet/NuGet.Config"
+      ],
+      "originalTargetFrameworks": [
+        "net10.0"
+      ],
+      "sources": {
+        "https://api.nuget.org/v3/index.json": {}
+      },
+      "frameworks": {
+        "net10.0": {
+          "targetAlias": "net10.0",
+          "projectReferences": {
+            "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.App.Messaging/Whispernet.App.Messaging.csproj": {
+              "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.App.Messaging/Whispernet.App.Messaging.csproj"
+            },
+            "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/Whispernet.Core.csproj": {
+              "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/Whispernet.Core.csproj"
+            },
+            "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Client/Whispernet.Daemon.Client.csproj": {
+              "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Client/Whispernet.Daemon.Client.csproj"
+            },
+            "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj": {
+              "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj"
+            },
+            "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Transport.Iroh/Whispernet.Transport.Iroh.csproj": {
+              "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Transport.Iroh/Whispernet.Transport.Iroh.csproj"
+            }
+          }
+        }
+      },
+      "warningProperties": {
+        "warnAsError": [
+          "NU1605"
+        ]
+      },
+      "restoreAuditProperties": {
+        "enableAudit": "true",
+        "auditLevel": "low",
+        "auditMode": "all"
+      },
+      "SdkAnalysisLevel": "10.0.100"
+    },
+    "frameworks": {
+      "net10.0": {
+        "targetAlias": "net10.0",
+        "dependencies": {
+          "Aprillz.MewUI": {
+            "target": "Package",
+            "version": "[0.22.1, )"
+          }
+        },
+        "imports": [
+          "net461",
+          "net462",
+          "net47",
+          "net471",
+          "net472",
+          "net48",
+          "net481"
+        ],
+        "assetTargetFallback": true,
+        "warn": true,
+        "downloadDependencies": [
+          {
+            "name": "Microsoft.AspNetCore.App.Ref",
+            "version": "[10.0.14, 10.0.14]"
+          }
+        ],
+        "frameworkReferences": {
+          "Microsoft.NETCore.App": {
+            "privateAssets": "all"
+          }
+        },
+        "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/10.0.114/PortableRuntimeIdentifierGraph.json",
+        "packagesToPrune": {
+          "Microsoft.CSharp": "(,4.7.32767]",
+          "Microsoft.VisualBasic": "(,10.4.32767]",
+          "Microsoft.Win32.Primitives": "(,4.3.32767]",
+          "Microsoft.Win32.Registry": "(,5.0.32767]",
+          "runtime.any.System.Collections": "(,4.3.32767]",
+          "runtime.any.System.Diagnostics.Tools": "(,4.3.32767]",
+          "runtime.any.System.Diagnostics.Tracing": "(,4.3.32767]",
+          "runtime.any.System.Globalization": "(,4.3.32767]",
+          "runtime.any.System.Globalization.Calendars": "(,4.3.32767]",
+          "runtime.any.System.IO": "(,4.3.32767]",
+          "runtime.any.System.Reflection": "(,4.3.32767]",
+          "runtime.any.System.Reflection.Extensions": "(,4.3.32767]",
+          "runtime.any.System.Reflection.Primitives": "(,4.3.32767]",
+          "runtime.any.System.Resources.ResourceManager": "(,4.3.32767]",
+          "runtime.any.System.Runtime": "(,4.3.32767]",
+          "runtime.any.System.Runtime.Handles": "(,4.3.32767]",
+          "runtime.any.System.Runtime.InteropServices": "(,4.3.32767]",
+          "runtime.any.System.Text.Encoding": "(,4.3.32767]",
+          "runtime.any.System.Text.Encoding.Extensions": "(,4.3.32767]",
+          "runtime.any.System.Threading.Tasks": "(,4.3.32767]",
+          "runtime.any.System.Threading.Timer": "(,4.3.32767]",
+          "runtime.aot.System.Collections": "(,4.3.32767]",
+          "runtime.aot.System.Diagnostics.Tools": "(,4.3.32767]",
+          "runtime.aot.System.Diagnostics.Tracing": "(,4.3.32767]",
+          "runtime.aot.System.Globalization": "(,4.3.32767]",
+          "runtime.aot.System.Globalization.Calendars": "(,4.3.32767]",
+          "runtime.aot.System.IO": "(,4.3.32767]",
+          "runtime.aot.System.Reflection": "(,4.3.32767]",
+          "runtime.aot.System.Reflection.Extensions": "(,4.3.32767]",
+          "runtime.aot.System.Reflection.Primitives": "(,4.3.32767]",
+          "runtime.aot.System.Resources.ResourceManager": "(,4.3.32767]",
+          "runtime.aot.System.Runtime": "(,4.3.32767]",
+          "runtime.aot.System.Runtime.Handles": "(,4.3.32767]",
+          "runtime.aot.System.Runtime.InteropServices": "(,4.3.32767]",
+          "runtime.aot.System.Text.Encoding": "(,4.3.32767]",
+          "runtime.aot.System.Text.Encoding.Extensions": "(,4.3.32767]",
+          "runtime.aot.System.Threading.Tasks": "(,4.3.32767]",
+          "runtime.aot.System.Threading.Timer": "(,4.3.32767]",
+          "runtime.debian.8-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.debian.8-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.debian.8-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.debian.8-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.debian.8-x64.runtime.native.System.Security.Cryptography": "(,4.3.32767]",
+          "runtime.debian.8-x64.runtime.native.System.Security.Cryptography.OpenSsl": "(,4.3.32767]",
+          "runtime.debian.9-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.debian.9-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.debian.9-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.debian.9-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.fedora.23-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.fedora.23-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.fedora.23-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.fedora.23-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.fedora.23-x64.runtime.native.System.Security.Cryptography": "(,4.3.32767]",
+          "runtime.fedora.23-x64.runtime.native.System.Security.Cryptography.OpenSsl": "(,4.3.32767]",
+          "runtime.fedora.24-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.fedora.24-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.fedora.24-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.fedora.24-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.fedora.24-x64.runtime.native.System.Security.Cryptography": "(,4.3.32767]",
+          "runtime.fedora.24-x64.runtime.native.System.Security.Cryptography.OpenSsl": "(,4.3.32767]",
+          "runtime.fedora.27-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.fedora.27-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.fedora.27-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.fedora.27-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.fedora.28-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.fedora.28-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.fedora.28-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.fedora.28-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.opensuse.13.2-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.opensuse.13.2-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.opensuse.13.2-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.opensuse.13.2-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.opensuse.13.2-x64.runtime.native.System.Security.Cryptography": "(,4.3.32767]",
+          "runtime.opensuse.13.2-x64.runtime.native.System.Security.Cryptography.OpenSsl": "(,4.3.32767]",
+          "runtime.opensuse.42.1-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.opensuse.42.1-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.opensuse.42.1-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.opensuse.42.1-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.opensuse.42.1-x64.runtime.native.System.Security.Cryptography": "(,4.3.32767]",
+          "runtime.opensuse.42.1-x64.runtime.native.System.Security.Cryptography.OpenSsl": "(,4.3.32767]",
+          "runtime.opensuse.42.3-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.opensuse.42.3-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.opensuse.42.3-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.opensuse.42.3-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.osx.10.10-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.osx.10.10-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.osx.10.10-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.osx.10.10-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.osx.10.10-x64.runtime.native.System.Security.Cryptography": "(,4.3.32767]",
+          "runtime.osx.10.10-x64.runtime.native.System.Security.Cryptography.Apple": "(,4.3.32767]",
+          "runtime.osx.10.10-x64.runtime.native.System.Security.Cryptography.OpenSsl": "(,4.3.32767]",
+          "runtime.rhel.7-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.rhel.7-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.rhel.7-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.rhel.7-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.rhel.7-x64.runtime.native.System.Security.Cryptography": "(,4.3.32767]",
+          "runtime.rhel.7-x64.runtime.native.System.Security.Cryptography.OpenSsl": "(,4.3.32767]",
+          "runtime.ubuntu.14.04-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.ubuntu.14.04-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.ubuntu.14.04-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.ubuntu.14.04-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.ubuntu.14.04-x64.runtime.native.System.Security.Cryptography": "(,4.3.32767]",
+          "runtime.ubuntu.14.04-x64.runtime.native.System.Security.Cryptography.OpenSsl": "(,4.3.32767]",
+          "runtime.ubuntu.16.04-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.ubuntu.16.04-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.ubuntu.16.04-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.ubuntu.16.04-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.ubuntu.16.04-x64.runtime.native.System.Security.Cryptography": "(,4.3.32767]",
+          "runtime.ubuntu.16.04-x64.runtime.native.System.Security.Cryptography.OpenSsl": "(,4.3.32767]",
+          "runtime.ubuntu.16.10-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.ubuntu.16.10-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.ubuntu.16.10-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.ubuntu.16.10-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.ubuntu.16.10-x64.runtime.native.System.Security.Cryptography": "(,4.3.32767]",
+          "runtime.ubuntu.16.10-x64.runtime.native.System.Security.Cryptography.OpenSsl": "(,4.3.32767]",
+          "runtime.ubuntu.18.04-x64.runtime.native.System": "(,4.3.32767]",
+          "runtime.ubuntu.18.04-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.ubuntu.18.04-x64.runtime.native.System.Net.Http": "(,4.3.32767]",
+          "runtime.ubuntu.18.04-x64.runtime.native.System.Net.Security": "(,4.3.32767]",
+          "runtime.unix.Microsoft.Win32.Primitives": "(,4.3.32767]",
+          "runtime.unix.System.Console": "(,4.3.32767]",
+          "runtime.unix.System.Diagnostics.Debug": "(,4.3.32767]",
+          "runtime.unix.System.IO.FileSystem": "(,4.3.32767]",
+          "runtime.unix.System.Net.Primitives": "(,4.3.32767]",
+          "runtime.unix.System.Net.Sockets": "(,4.3.32767]",
+          "runtime.unix.System.Private.Uri": "(,4.3.32767]",
+          "runtime.unix.System.Runtime.Extensions": "(,4.3.32767]",
+          "runtime.win.Microsoft.Win32.Primitives": "(,4.3.32767]",
+          "runtime.win.System.Console": "(,4.3.32767]",
+          "runtime.win.System.Diagnostics.Debug": "(,4.3.32767]",
+          "runtime.win.System.IO.FileSystem": "(,4.3.32767]",
+          "runtime.win.System.Net.Primitives": "(,4.3.32767]",
+          "runtime.win.System.Net.Sockets": "(,4.3.32767]",
+          "runtime.win.System.Runtime.Extensions": "(,4.3.32767]",
+          "runtime.win10-arm-aot.runtime.native.System.IO.Compression": "(,4.0.32767]",
+          "runtime.win10-arm64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.win10-x64-aot.runtime.native.System.IO.Compression": "(,4.0.32767]",
+          "runtime.win10-x86-aot.runtime.native.System.IO.Compression": "(,4.0.32767]",
+          "runtime.win7-x64.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.win7-x86.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "runtime.win7.System.Private.Uri": "(,4.3.32767]",
+          "runtime.win8-arm.runtime.native.System.IO.Compression": "(,4.3.32767]",
+          "System.AppContext": "(,4.3.32767]",
+          "System.Buffers": "(,5.0.32767]",
+          "System.Collections": "(,4.3.32767]",
+          "System.Collections.Concurrent": "(,4.3.32767]",
+          "System.Collections.Immutable": "(,10.0.32767]",
+          "System.Collections.NonGeneric": "(,4.3.32767]",
+          "System.Collections.Specialized": "(,4.3.32767]",
+          "System.ComponentModel": "(,4.3.32767]",
+          "System.ComponentModel.Annotations": "(,4.3.32767]",
+          "System.ComponentModel.EventBasedAsync": "(,4.3.32767]",
+          "System.ComponentModel.Primitives": "(,4.3.32767]",
+          "System.ComponentModel.TypeConverter": "(,4.3.32767]",
+          "System.Console": "(,4.3.32767]",
+          "System.Data.Common": "(,4.3.32767]",
+          "System.Data.DataSetExtensions": "(,4.4.32767]",
+          "System.Diagnostics.Contracts": "(,4.3.32767]",
+          "System.Diagnostics.Debug": "(,4.3.32767]",
+          "System.Diagnostics.DiagnosticSource": "(,10.0.32767]",
+          "System.Diagnostics.FileVersionInfo": "(,4.3.32767]",
+          "System.Diagnostics.Process": "(,4.3.32767]",
+          "System.Diagnostics.StackTrace": "(,4.3.32767]",
+          "System.Diagnostics.TextWriterTraceListener": "(,4.3.32767]",
+          "System.Diagnostics.Tools": "(,4.3.32767]",
+          "System.Diagnostics.TraceSource": "(,4.3.32767]",
+          "System.Diagnostics.Tracing": "(,4.3.32767]",
+          "System.Drawing.Primitives": "(,4.3.32767]",
+          "System.Dynamic.Runtime": "(,4.3.32767]",
+          "System.Formats.Asn1": "(,10.0.32767]",
+          "System.Formats.Tar": "(,10.0.32767]",
+          "System.Globalization": "(,4.3.32767]",
+          "System.Globalization.Calendars": "(,4.3.32767]",
+          "System.Globalization.Extensions": "(,4.3.32767]",
+          "System.IO": "(,4.3.32767]",
+          "System.IO.Compression": "(,4.3.32767]",
+          "System.IO.Compression.ZipFile": "(,4.3.32767]",
+          "System.IO.FileSystem": "(,4.3.32767]",
+          "System.IO.FileSystem.AccessControl": "(,4.4.32767]",
+          "System.IO.FileSystem.DriveInfo": "(,4.3.32767]",
+          "System.IO.FileSystem.Primitives": "(,4.3.32767]",
+          "System.IO.FileSystem.Watcher": "(,4.3.32767]",
+          "System.IO.IsolatedStorage": "(,4.3.32767]",
+          "System.IO.MemoryMappedFiles": "(,4.3.32767]",
+          "System.IO.Pipelines": "(,10.0.32767]",
+          "System.IO.Pipes": "(,4.3.32767]",
+          "System.IO.Pipes.AccessControl": "(,5.0.32767]",
+          "System.IO.UnmanagedMemoryStream": "(,4.3.32767]",
+          "System.Linq": "(,4.3.32767]",
+          "System.Linq.AsyncEnumerable": "(,10.0.32767]",
+          "System.Linq.Expressions": "(,4.3.32767]",
+          "System.Linq.Parallel": "(,4.3.32767]",
+          "System.Linq.Queryable": "(,4.3.32767]",
+          "System.Memory": "(,5.0.32767]",
+          "System.Net.Http": "(,4.3.32767]",
+          "System.Net.Http.Json": "(,10.0.32767]",
+          "System.Net.NameResolution": "(,4.3.32767]",
+          "System.Net.NetworkInformation": "(,4.3.32767]",
+          "System.Net.Ping": "(,4.3.32767]",
+          "System.Net.Primitives": "(,4.3.32767]",
+          "System.Net.Requests": "(,4.3.32767]",
+          "System.Net.Security": "(,4.3.32767]",
+          "System.Net.ServerSentEvents": "(,10.0.32767]",
+          "System.Net.Sockets": "(,4.3.32767]",
+          "System.Net.WebHeaderCollection": "(,4.3.32767]",
+          "System.Net.WebSockets": "(,4.3.32767]",
+          "System.Net.WebSockets.Client": "(,4.3.32767]",
+          "System.Numerics.Vectors": "(,5.0.32767]",
+          "System.ObjectModel": "(,4.3.32767]",
+          "System.Private.DataContractSerialization": "(,4.3.32767]",
+          "System.Private.Uri": "(,4.3.32767]",
+          "System.Reflection": "(,4.3.32767]",
+          "System.Reflection.DispatchProxy": "(,6.0.32767]",
+          "System.Reflection.Emit": "(,4.7.32767]",
+          "System.Reflection.Emit.ILGeneration": "(,4.7.32767]",
+          "System.Reflection.Emit.Lightweight": "(,4.7.32767]",
+          "System.Reflection.Extensions": "(,4.3.32767]",
+          "System.Reflection.Metadata": "(,10.0.32767]",
+          "System.Reflection.Primitives": "(,4.3.32767]",
+          "System.Reflection.TypeExtensions": "(,4.3.32767]",
+          "System.Resources.Reader": "(,4.3.32767]",
+          "System.Resources.ResourceManager": "(,4.3.32767]",
+          "System.Resources.Writer": "(,4.3.32767]",
+          "System.Runtime": "(,4.3.32767]",
+          "System.Runtime.CompilerServices.Unsafe": "(,7.0.32767]",
+          "System.Runtime.CompilerServices.VisualC": "(,4.3.32767]",
+          "System.Runtime.Extensions": "(,4.3.32767]",
+          "System.Runtime.Handles": "(,4.3.32767]",
+          "System.Runtime.InteropServices": "(,4.3.32767]",
+          "System.Runtime.InteropServices.RuntimeInformation": "(,4.3.32767]",
+          "System.Runtime.Loader": "(,4.3.32767]",
+          "System.Runtime.Numerics": "(,4.3.32767]",
+          "System.Runtime.Serialization.Formatters": "(,4.3.32767]",
+          "System.Runtime.Serialization.Json": "(,4.3.32767]",
+          "System.Runtime.Serialization.Primitives": "(,4.3.32767]",
+          "System.Runtime.Serialization.Xml": "(,4.3.32767]",
+          "System.Security.AccessControl": "(,6.0.32767]",
+          "System.Security.Claims": "(,4.3.32767]",
+          "System.Security.Cryptography.Algorithms": "(,4.3.32767]",
+          "System.Security.Cryptography.Cng": "(,5.0.32767]",
+          "System.Security.Cryptography.Csp": "(,4.3.32767]",
+          "System.Security.Cryptography.Encoding": "(,4.3.32767]",
+          "System.Security.Cryptography.OpenSsl": "(,5.0.32767]",
+          "System.Security.Cryptography.Primitives": "(,4.3.32767]",
+          "System.Security.Cryptography.X509Certificates": "(,4.3.32767]",
+          "System.Security.Principal": "(,4.3.32767]",
+          "System.Security.Principal.Windows": "(,5.0.32767]",
+          "System.Security.SecureString": "(,4.3.32767]",
+          "System.Text.Encoding": "(,4.3.32767]",
+          "System.Text.Encoding.CodePages": "(,10.0.32767]",
+          "System.Text.Encoding.Extensions": "(,4.3.32767]",
+          "System.Text.Encodings.Web": "(,10.0.32767]",
+          "System.Text.Json": "(,10.0.32767]",
+          "System.Text.RegularExpressions": "(,4.3.32767]",
+          "System.Threading": "(,4.3.32767]",
+          "System.Threading.AccessControl": "(,10.0.32767]",
+          "System.Threading.Channels": "(,10.0.32767]",
+          "System.Threading.Overlapped": "(,4.3.32767]",
+          "System.Threading.Tasks": "(,4.3.32767]",
+          "System.Threading.Tasks.Dataflow": "(,10.0.32767]",
+          "System.Threading.Tasks.Extensions": "(,5.0.32767]",
+          "System.Threading.Tasks.Parallel": "(,4.3.32767]",
+          "System.Threading.Thread": "(,4.3.32767]",
+          "System.Threading.ThreadPool": "(,4.3.32767]",
+          "System.Threading.Timer": "(,4.3.32767]",
+          "System.ValueTuple": "(,4.5.32767]",
+          "System.Xml.ReaderWriter": "(,4.3.32767]",
+          "System.Xml.XDocument": "(,4.3.32767]",
+          "System.Xml.XmlDocument": "(,4.3.32767]",
+          "System.Xml.XmlSerializer": "(,4.3.32767]",
+          "System.Xml.XPath": "(,4.3.32767]",
+          "System.Xml.XPath.XDocument": "(,5.0.32767]"
+        }
+      }
+    }
+  }
+}

@@ -145,6 +145,14 @@ public sealed partial class WhispernetGuiWindow
     private string? _boundSecretKeyB32;
     private string _boundAlpn = "/whispernet/direct/1";
 
+    private enum GuiWorkspacePage
+    {
+        Home = 0,
+        Feed = 1,
+        Group = 2
+    }
+
+    private GuiWorkspacePage _activePage = GuiWorkspacePage.Home;
     private string _activeGroupId = "general";
     private string _activeGroupTitle = "Whisper Home";
     private string _activeChannelId = "general";
@@ -195,11 +203,14 @@ public sealed partial class WhispernetGuiWindow
 
     // Références aux conteneurs dynamiques de l'espace principal
     private Button? _homeRailBtn;
+    private Button? _feedRailBtn;
     private StackPanel? _serverRailIconsStack;
     private StackPanel? _groupChannelsSection;
     private StackPanel? _homeDirectMessagesSection;
+    private StackPanel? _feedArticlesSection;
     private StackPanel? _textChannelsListStack;
     private StackPanel? _dmPeersListStack;
+    private StackPanel? _feedArticlesListStack;
     private Label? _serverHeaderTitleLabel;
     private Label? _serverHeaderRoleLabel;
     private Button? _tabChatBtn;
@@ -499,10 +510,24 @@ public sealed partial class WhispernetGuiWindow
         }
 
         // 1. Rail des serveurs (icônes rondes / squircle)
-        bool isHomeActive = activeGov is null;
+        GuiWorkspacePage activePage;
+        lock (_stateLock)
+        {
+            if (_activePage == GuiWorkspacePage.Group && activeGov is null)
+            {
+                _activePage = GuiWorkspacePage.Home;
+            }
+            activePage = _activePage;
+        }
+
+        bool isHomeActive = activePage == GuiWorkspacePage.Home;
+        bool isFeedActive = activePage == GuiWorkspacePage.Feed;
         _homeRailBtn?
             .Background(isHomeActive ? ColBlurple : ColChatBg)
             .CornerRadius(isHomeActive ? 14 : 24);
+        _feedRailBtn?
+            .Background(isFeedActive ? ColBlurple : ColChatBg)
+            .CornerRadius(isFeedActive ? 14 : 24);
 
         if (_serverRailIconsStack is not null)
         {
@@ -512,7 +537,7 @@ public sealed partial class WhispernetGuiWindow
                 GroupGovernanceState capturedGov = g;
                 string gid = g.GroupId.Value;
                 string title = g.CurrentManifest.Title;
-                bool isSelected = gid.Equals(activeGid, StringComparison.Ordinal);
+                bool isSelected = activePage == GuiWorkspacePage.Group && gid.Equals(activeGid, StringComparison.Ordinal);
                 string acronym = BuildAcronym(title);
                 if (session is not null && _checkedOwnerGroupIds.Add(gid))
                 {
@@ -598,8 +623,8 @@ public sealed partial class WhispernetGuiWindow
             _meshToggleBtn?.Content("Start").Background(ColGreen);
         }
 
-        bool showComposer = (_activeTab == GuiChannelTab.DirectMessage && _activeDmPeerId is not null) ||
-                            (activeGov is not null && _activeTab == GuiChannelTab.GeneralChat);
+        bool showComposer = (activePage == GuiWorkspacePage.Home && _activeTab == GuiChannelTab.DirectMessage && _activeDmPeerId is not null) ||
+                            (activePage == GuiWorkspacePage.Group && activeGov is not null && _activeTab == GuiChannelTab.GeneralChat);
         if (_bottomComposerBorder is not null)
         {
             _bottomComposerBorder.IsVisible = showComposer;
@@ -620,151 +645,29 @@ public sealed partial class WhispernetGuiWindow
             _sendBtn.IsEnabled = canSend;
         }
 
-        // Onglets de salons
-        if (_textChannelsListStack is not null)
-        {
-            _textChannelsListStack.Clear();
-            if (activeGov is not null)
-            {
-                IReadOnlyList<GroupChannel> channels = activeGov.CurrentManifest.GetEffectiveChannels();
-                foreach (GroupChannel ch in channels)
-                {
-                    string chIdVal = ch.ChannelId.Value;
-                    string chNameVal = ch.Name;
-                    bool isChSelected = _activeTab == GuiChannelTab.GeneralChat &&
-                        chIdVal.Equals(activeChId, StringComparison.OrdinalIgnoreCase);
-
-                    var chBtn = new Button()
-                        .Content($"# {chNameVal}")
-                        .StretchHorizontal()
-                        .Background(isChSelected ? ColChannelActive : ColChannelInactive)
-                        .Foreground(isChSelected ? ColTextHeader : ColTextMuted)
-                        .FontSize(13)
-                        .Bold()
-                        .CornerRadius(6)
-                        .Padding(10, 6)
-                        .ToolTip($"#{chNameVal} (id={chIdVal})")
-                        .OnClick(() => SwitchActiveChannel(chIdVal, chNameVal));
-
-                    _textChannelsListStack.Add(chBtn);
-                }
-            }
-            else if (_tabChatBtn is not null)
-            {
-                _tabChatBtn.Content($"# {Slugify(activeTitle)}")
-                    .Background(_activeTab == GuiChannelTab.GeneralChat ? ColChannelActive : ColChannelInactive)
-                    .Foreground(_activeTab == GuiChannelTab.GeneralChat ? ColTextHeader : ColTextMuted);
-                _textChannelsListStack.Add(_tabChatBtn);
-            }
-        }
-
-        _tabGovLogBtn?.Background(_activeTab == GuiChannelTab.GovernanceLog ? ColChannelActive : ColChannelInactive)
-            .Foreground(_activeTab == GuiChannelTab.GovernanceLog ? ColTextHeader : ColTextMuted);
-        _tabTxLogsBtn?.Background(_activeTab == GuiChannelTab.TransactionLogs ? ColChannelActive : ColChannelInactive)
-            .Foreground(_activeTab == GuiChannelTab.TransactionLogs ? ColTextHeader : ColTextMuted);
-
-        if (_groupChannelsSection is not null)
-        {
-            _groupChannelsSection.IsVisible = activeGov is not null;
-        }
-        if (_homeDirectMessagesSection is not null)
-        {
-            _homeDirectMessagesSection.IsVisible = activeGov is null;
-        }
-
-        if (_dmPeersListStack is not null)
-        {
-            _dmPeersListStack.Clear();
-            List<(AuthorId Id, string Name, bool IsOnline)> mutualPeers = CollectKnownPeers(session, groups, recentPeers);
-
-            if (mutualPeers.Count == 0)
-            {
-                _dmPeersListStack.Add(new Label().Text("No direct message chats yet.").FontSize(11).Foreground(ColTextMuted));
-            }
-            else
-            {
-                foreach ((AuthorId pid, string pName, bool _) in mutualPeers)
-                {
-                    AuthorId captured = pid;
-                    string capturedName = pName;
-                    bool isDmActive = _activeTab == GuiChannelTab.DirectMessage && _activeDmPeerId == captured;
-                    _dmPeersListStack.Add(
-                        new Button()
-                            .Content($"@ {capturedName}")
-                            .StretchHorizontal()
-                            .Background(isDmActive ? ColChannelActive : ColChannelInactive)
-                            .Foreground(isDmActive ? ColTextHeader : ColTextMuted)
-                            .FontSize(12)
-                            .Bold()
-                            .CornerRadius(6)
-                            .Padding(10, 6)
-                            .OnClick(() => OpenDirectMessageChat(captured, capturedName))
-                    );
-                }
-            }
-        }
-
-        // 3. Barre supérieure du salon et flux principal
+        // 2. Barre latérale des salons / articles / DM & 3. Zone centrale
         _statusBannerLabel?.Text(_statusBanner);
         ulong maxClock = activeDag?.MaxLogicalClock ?? 0;
         int headCount = activeDag?.HeadIds.Count ?? 0;
 
-        if (_activeTab == GuiChannelTab.DirectMessage && _activeDmPeerId is AuthorId dmPeer)
+        if (activePage == GuiWorkspacePage.Feed)
         {
-            string peerName;
-            bool isTyping = false;
-            List<DirectMessageRecord> dmThread;
-            lock (_stateLock)
-            {
-                peerName = _knownAuthorNames.TryGetValue(dmPeer, out string? n) && !string.IsNullOrWhiteSpace(n)
-                    ? n
-                    : ShortId(dmPeer.Value);
-                dmThread = _dmMessages.Where(m => m.PeerAuthorId == dmPeer).TakeLast(120).ToList();
-                if (_dmTypingPeers.TryGetValue(dmPeer, out DateTimeOffset typingUtc) &&
-                    (DateTimeOffset.UtcNow - typingUtc) < TimeSpan.FromSeconds(5))
-                {
-                    isTyping = true;
-                }
-            }
-
-            _channelTopTitleLabel?.Text($"@ {peerName}");
-            _channelTopTopicLabel?.Text(isTyping
-                ? $"{peerName} is typing..."
-                : $"1-on-1 E2EE (ECDH P-256) · ACK Required · 10s PRoPHET DTN Fallback");
-            RebuildDirectMessageFeed(peerName, dmThread, isTyping);
+            RebuildFeedChannelSidebar();
+            RebuildFeedMainArea(session);
         }
-        else if (_activeTab == GuiChannelTab.GeneralChat)
+        else if (activePage == GuiWorkspacePage.Group && activeGov is not null)
         {
-            if (activeGov is null)
-            {
-                _channelTopTitleLabel?.Text("Whisper Home");
-                _channelTopTopicLabel?.Text("Select a Direct Message or a Group to start chatting");
-                RebuildHomeWelcomeFeed(session);
-            }
-            else
-            {
-                _channelTopTitleLabel?.Text($"# {activeChName}");
-                _channelTopTopicLabel?.Text($"GroupId: {ShortId(activeGid)} · ChannelId: {ShortId(activeChId)} · Lamport L={maxClock} · Heads={headCount}");
-                RebuildChatFeed(roomMessages);
-            }
-        }
-        else if (_activeTab == GuiChannelTab.GovernanceLog)
-        {
-            _channelTopTitleLabel?.Text("# governance-log");
-            _channelTopTopicLabel?.Text(activeGov is null
-                ? "Select a governed group to inspect its CompactGovernanceLog"
-                : $"Entries={activeGov.GovernanceLog.Count} · MaxLamport={activeGov.MaxLamportClock} · Checkpoint={activeGov.CurrentManifest.CheckpointLamportClock}");
-            RebuildGovernanceLogFeed(activeGov);
+            RebuildGroupChannelSidebar(activeGov, activeChId);
+            RebuildGroupMainArea(activeGov, activeGid, activeChId, activeChName, maxClock, headCount, roomMessages, filteredLogs);
         }
         else
         {
-            _channelTopTitleLabel?.Text("# transaction-logs");
-            _channelTopTopicLabel?.Text($"Theme Filter: {_logFilter} ({filteredLogs.Count} entries)");
-            RebuildTransactionLogsFeed(filteredLogs);
+            RebuildHomeChannelSidebar(session, groups, recentPeers);
+            RebuildHomeMainArea(session);
         }
 
-        // 4. Colonne droite : Demandes d'admission, Membres CRDT, Pairs Iroh (ou Friends en mode Home)
-        RebuildRightSidebar(activeGov, groups, session, recentPeers);
+        // 4. Colonne droite : déléguée à la page active
+        RebuildRightSidebar(activePage, activeGov, session, recentPeers);
     }
 
     private void SyncFriendNamesToKnownAuthors()
@@ -790,6 +693,7 @@ public sealed partial class WhispernetGuiWindow
     {
         lock (_stateLock)
         {
+            _activePage = GuiWorkspacePage.Home;
             _activeDmPeerId = peerId;
             _activeTab = GuiChannelTab.DirectMessage;
         }

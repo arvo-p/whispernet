@@ -34,14 +34,12 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
     public event Action<string>? LogEmitted;
     public event Action? ShutdownRequested;
 
-    public void RequestShutdown()
-    {
+    public void RequestShutdown(){
         LogEmitted?.Invoke("[whispernetd] Shutdown requested via IPC.");
         ShutdownRequested?.Invoke();
     }
 
-    public WhispernetDaemonHost(string dataDirectory, string alpn = "/whispernet/direct/1")
-    {
+    public WhispernetDaemonHost(string dataDirectory, string alpn = "/whispernet/direct/1"){
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
         _dataDirectory = Path.GetFullPath(dataDirectory);
         _alpn = alpn;
@@ -50,8 +48,7 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
     public NodeId SelfId => _transport?.SelfId ?? new NodeId(string.Empty);
     public string SelfTicket => _transport?.SelfTicket ?? string.Empty;
 
-    public async Task StartAsync(CancellationToken ct = default)
-    {
+    public async Task StartAsync(CancellationToken ct = default){
         Directory.CreateDirectory(_dataDirectory);
 
         _peerCache = new SqlitePeerCacheRepository(WhispernetPaths.GetPeerCacheDbPath(_dataDirectory));
@@ -65,9 +62,7 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
 
         IReadOnlyList<CachedPeerEntry> cachedPeers = await _peerCache.LoadCachedPeersAsync(100, ct).ConfigureAwait(false);
         foreach (CachedPeerEntry p in cachedPeers)
-        {
             _onlinePeers[p.NodeId] = (p.Role, p.LastSeenUtc);
-        }
 
         string keyPath = Path.Combine(_dataDirectory, "daemon_iroh.key");
         string secretB32 = IrohEndpointAdapter.GenerateOrLoadSecretKeyBase32(keyPath);
@@ -83,8 +78,7 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
         LogEmitted?.Invoke($"[whispernetd] Started Iroh endpoint SelfId={_transport.SelfId.Value} (heldBundles={_heldDtnBundleCount}).");
     }
 
-    public Task<DaemonStatusDto> GetStatusAsync(CancellationToken ct = default)
-    {
+    public Task<DaemonStatusDto> GetStatusAsync(CancellationToken ct = default){
         DateTimeOffset now = DateTimeOffset.UtcNow;
         int recentPeers = _onlinePeers.Values.Count(v => (now - v.SeenAtUtc) <= TimeSpan.FromMinutes(15));
         long uptime = Math.Max(0L, (long)(now - _startedAtUtc).TotalSeconds);
@@ -96,37 +90,24 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
             uptime));
     }
 
-    public async Task<IReadOnlyList<byte[]>> RegisterWatchTagsAsync(
-        RegisterWatchTagsRequest request,
-        CancellationToken ct = default)
-    {
+    public async Task<IReadOnlyList<byte[]>> RegisterWatchTagsAsync( RegisterWatchTagsRequest request, CancellationToken ct = default){
         ArgumentNullException.ThrowIfNull(request);
-        lock (_tagsLock)
-        {
-            HashSet<string> set = _watchedTagsByAuthor.GetOrAdd(
-                request.AuthorId,
-                static _ => new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        lock (_tagsLock){
+            HashSet<string> set = _watchedTagsByAuthor.GetOrAdd( request.AuthorId, static _ => new HashSet<string>(StringComparer.OrdinalIgnoreCase));
             foreach (string tag in request.BlindTagsHex)
-            {
                 if (!string.IsNullOrWhiteSpace(tag))
-                {
                     set.Add(tag);
-                }
-            }
         }
 
         if (_dmRepo is null || request.BlindTagsHex.Count == 0)
-        {
             return Array.Empty<byte[]>();
-        }
 
         IReadOnlyList<DtnBundle> matches = await _dmRepo
             .QueryDtnBundlesByBlindTagsAsync(request.BlindTagsHex, DateTimeOffset.UtcNow, ct)
             .ConfigureAwait(false);
 
         var packets = new List<byte[]>(matches.Count);
-        foreach (DtnBundle bundle in matches)
-        {
+        foreach (DtnBundle bundle in matches){
             var wire = new GroupWirePacket(
                 GroupWirePacketKind.DtnBundle,
                 DtnBundle: bundle,
@@ -181,16 +162,12 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
         return _transport.ConnectSmartAsync(targetNodeId, cachedTicket, allowDhtLookup, ct);
     }
 
-    public Task<bool> SubscribeGroupAsync(SubscribeGroupRequest request, CancellationToken ct = default)
-    {
+    public Task<bool> SubscribeGroupAsync(SubscribeGroupRequest request, CancellationToken ct = default){
         ArgumentNullException.ThrowIfNull(request);
         HashSet<NodeId> set = _subscribedGroups.GetOrAdd(request.GroupId, static _ => new HashSet<NodeId>());
-        lock (set)
-        {
-            foreach (NodeId peer in request.KnownPeers)
-            {
-                if (peer != SelfId && !string.IsNullOrWhiteSpace(peer.Value))
-                {
+        lock (set){
+            foreach (NodeId peer in request.KnownPeers){
+                if (peer != SelfId && !string.IsNullOrWhiteSpace(peer.Value)){
                     set.Add(peer);
                 }
             }
@@ -198,22 +175,17 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
         return Task.FromResult(true);
     }
 
-    private void HandleIncomingRawPayload(byte[] rawPayload)
-    {
+    private void HandleIncomingRawPayload(byte[] rawPayload){
         DateTimeOffset now = DateTimeOffset.UtcNow;
         GroupWirePacket? packet = null;
-        try
-        {
+        try{
             packet = JsonSerializer.Deserialize<GroupWirePacket>(rawPayload);
         }
-        catch (JsonException)
-        {
+        catch (JsonException){
         }
 
-        if (packet is not null)
-        {
-            switch (packet.Kind)
-            {
+        if (packet is not null){
+            switch (packet.Kind){
                 case GroupWirePacketKind.DtnTagQuery when packet.DtnTagQuery is not null:
                     RecordPeerSeen(packet.DtnTagQuery.RequesterNodeId, NodeRole.Peer, now);
                     _ = HandleDtnTagQueryAsync(packet.DtnTagQuery);
@@ -244,26 +216,20 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
         IncomingPacketAvailable?.Invoke(new DaemonIncomingPacketDto(rawPayload, now));
     }
 
-    private async Task HandleIncomingDtnBundleAsync(DtnBundle bundle, byte[] rawPayload, DateTimeOffset now)
-    {
+    private async Task HandleIncomingDtnBundleAsync(DtnBundle bundle, byte[] rawPayload, DateTimeOffset now){
         if (bundle.ExpiresAtUtc <= now)
-        {
             return;
-        }
 
         bool hasLocalWatcher;
-        lock (_tagsLock)
-        {
+        lock (_tagsLock){
             hasLocalWatcher = _watchedTagsByAuthor.Values.Any(set => set.Contains(bundle.BlindRoutingTagHex));
         }
 
-        if (hasLocalWatcher)
-        {
+        if (hasLocalWatcher){
             IncomingPacketAvailable?.Invoke(new DaemonIncomingPacketDto(rawPayload, now));
         }
 
-        if (_dmRepo is not null && bundle.HopCount < bundle.MaxHops)
-        {
+        if (_dmRepo is not null && bundle.HopCount < bundle.MaxHops){
             DtnBundle stored = bundle with { HopCount = bundle.HopCount + 1 };
             await _dmRepo.UpsertDtnBundleAsync(stored).ConfigureAwait(false);
             Interlocked.Increment(ref _heldDtnBundleCount);
@@ -274,18 +240,14 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
     private async Task HandleDtnTagQueryAsync(DtnTagQuery query)
     {
         if (_dmRepo is null || _transport is null || query.BlindTagsHex.Count == 0)
-        {
             return;
-        }
 
-        try
-        {
+        try{
             IReadOnlyList<DtnBundle> matches = await _dmRepo
                 .QueryDtnBundlesByBlindTagsAsync(query.BlindTagsHex, DateTimeOffset.UtcNow)
                 .ConfigureAwait(false);
 
-            foreach (DtnBundle bundle in matches)
-            {
+            foreach (DtnBundle bundle in matches){
                 var packet = new GroupWirePacket(
                     GroupWirePacketKind.DtnBundle,
                     DtnBundle: bundle,
@@ -299,12 +261,9 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
         }
     }
 
-    private void RecordPeerSeen(NodeId nodeId, NodeRole role, DateTimeOffset seenAtUtc)
-    {
+    private void RecordPeerSeen(NodeId nodeId, NodeRole role, DateTimeOffset seenAtUtc){
         if (string.IsNullOrWhiteSpace(nodeId.Value) || nodeId == SelfId)
-        {
             return;
-        }
 
         _onlinePeers[nodeId] = (role, seenAtUtc);
         PeerSeenAvailable?.Invoke(new DaemonPeerSeenDto(nodeId, role, seenAtUtc));

@@ -131,12 +131,7 @@ public sealed class WhispernetClientFacade
         return gov;
     }
 
-    public string CreateInviteLink(
-        GroupGovernanceState group,
-        bool preApprove = false,
-        AuthorId? targetAuthorId = null,
-        TimeSpan? preApprovalTtl = null)
-    {
+    public string CreateInviteLink(GroupGovernanceState group, bool preApprove = false, AuthorId? targetAuthorId = null, TimeSpan? preApprovalTtl = null){
         ArgumentNullException.ThrowIfNull(group);
         AccountSession session = RequireSession();
         IMeshTransport transport = RequireTransport();
@@ -159,13 +154,7 @@ public sealed class WhispernetClientFacade
         StatusChanged?.Invoke($"Sent join request for '{parsed.Title}'.");
     }
 
-    public async Task<GroupManifest> UpdateGroupConfigAsync(
-        GroupGovernanceState group,
-        string? newTitle = null,
-        string? newJoinPassword = null,
-        IReadOnlyList<GroupChannel>? newChannels = null,
-        CancellationToken ct = default)
-    {
+    public async Task<GroupManifest> UpdateGroupConfigAsync( GroupGovernanceState group, string? newTitle = null, string? newJoinPassword = null, IReadOnlyList<GroupChannel>? newChannels = null, CancellationToken ct = default){
         ArgumentNullException.ThrowIfNull(group);
         AccountSession session = RequireSession();
         GroupManifest updated = await _govService.UpdateGroupManifestAsync(
@@ -175,8 +164,7 @@ public sealed class WhispernetClientFacade
             newJoinPassword: newJoinPassword,
             newChannels: newChannels,
             cancellationToken: ct).ConfigureAwait(false);
-        if (_meshService is not null)
-        {
+        if (_meshService is not null){
             _meshService.RegisterGroup(group);
             await _meshService.BroadcastSyncPayloadAsync(group.GroupId, ct).ConfigureAwait(false);
         }

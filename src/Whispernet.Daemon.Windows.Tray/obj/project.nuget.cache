@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "KHmWbqpIGr4=",
+  "success": true,
+  "projectFilePath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Windows.Tray/Whispernet.Daemon.Windows.Tray.csproj",
+  "expectedPackageFiles": [
+    "/home/arvo/.nuget/packages/tmds.dbus.protocol/0.95.2/tmds.dbus.protocol.0.95.2.nupkg.sha512",
+    "/home/arvo/.nuget/packages/microsoft.windowsdesktop.app.ref/10.0.14/microsoft.windowsdesktop.app.ref.10.0.14.nupkg.sha512",
+    "/home/arvo/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.14/microsoft.aspnetcore.app.ref.10.0.14.nupkg.sha512"
+  ],
+  "logs": []
+}

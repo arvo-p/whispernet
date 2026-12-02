@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "dgSpecHash": "0vHc8/VplCY=",
+  "success": true,
+  "projectFilePath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/Whispernet.Client.Linux.Gui.csproj",
+  "expectedPackageFiles": [
+    "/home/arvo/.nuget/packages/aprillz.mewui/0.22.1/aprillz.mewui.0.22.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewui.backend.direct2d/0.22.1/aprillz.mewui.backend.direct2d.0.22.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewui.backend.gdi/0.22.1/aprillz.mewui.backend.gdi.0.22.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewui.backend.mewvg.macos/0.22.1/aprillz.mewui.backend.mewvg.macos.0.22.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewui.backend.mewvg.win32/0.22.1/aprillz.mewui.backend.mewvg.win32.0.22.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewui.backend.mewvg.x11/0.22.1/aprillz.mewui.backend.mewvg.x11.0.22.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewui.core/0.22.1/aprillz.mewui.core.0.22.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewui.platform.macos/0.22.1/aprillz.mewui.platform.macos.0.22.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewui.platform.win32/0.22.1/aprillz.mewui.platform.win32.0.22.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewui.platform.x11/0.22.1/aprillz.mewui.platform.x11.0.22.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewvg.core/0.10.1/aprillz.mewvg.core.0.10.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewvg.gl/0.10.1/aprillz.mewvg.gl.0.10.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/aprillz.mewvg.metal/0.10.1/aprillz.mewvg.metal.0.10.1.nupkg.sha512",
+    "/home/arvo/.nuget/packages/tmds.dbus.protocol/0.95.2/tmds.dbus.protocol.0.95.2.nupkg.sha512",
+    "/home/arvo/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.14/microsoft.aspnetcore.app.ref.10.0.14.nupkg.sha512"
+  ],
+  "logs": []
+}

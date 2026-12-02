@@ -45,12 +45,9 @@ internal static class Program
         return 0;
     }
 
-    private static string? ParseOption(string[] args, params string[] names)
-    {
-        for (int i = 0; i < args.Length - 1; i++)
-        {
-            if (names.Any(n => args[i].Equals(n, StringComparison.OrdinalIgnoreCase)))
-            {
+    private static string? ParseOption(string[] args, params string[] names){
+        for (int i = 0; i < args.Length - 1; i++){
+            if (names.Any(n => args[i].Equals(n, StringComparison.OrdinalIgnoreCase))){
                 return args[i + 1];
             }
         }

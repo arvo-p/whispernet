@@ -9,10 +9,8 @@ using Whispernet.Transport.Iroh;
 
 namespace Whispernet.Client.Linux.Gui;
 
-public sealed partial class WhispernetGuiWindow
-{
-    private Element BuildChannelSidebarColumn()
-    {
+public sealed partial class WhispernetGuiWindow{
+    private Element BuildChannelSidebarColumn(){
         _serverHeaderTitleLabel = new Label()
             .Text(_activeGroupTitle)
             .FontSize(15)
@@ -118,6 +116,7 @@ public sealed partial class WhispernetGuiWindow
         // Liste des salons textuels
         _textChannelsListStack = new StackPanel().Vertical().StretchHorizontal().Spacing(4);
         _dmPeersListStack = new StackPanel().Vertical().StretchHorizontal().Spacing(4);
+        _feedArticlesListStack = new StackPanel().Vertical().StretchHorizontal().Spacing(4);
         _tabChatBtn = CreateChannelTabButton("# general", GuiChannelTab.GeneralChat);
         _tabGovLogBtn = CreateChannelTabButton("# governance-log", GuiChannelTab.GovernanceLog);
         _tabTxLogsBtn = CreateChannelTabButton("# transaction-logs", GuiChannelTab.TransactionLogs);
@@ -144,6 +143,16 @@ public sealed partial class WhispernetGuiWindow
             );
         _homeDirectMessagesSection.IsVisible = false;
 
+        _feedArticlesSection = new StackPanel()
+            .Vertical()
+            .StretchHorizontal()
+            .Spacing(10)
+            .Children(
+                new Label().Text("AVAILABLE ARTICLES").FontSize(11).Bold().Foreground(ColTextMuted),
+                _feedArticlesListStack
+            );
+        _feedArticlesSection.IsVisible = false;
+
         var middleScroll = new ScrollViewer()
             .AutoVerticalScroll()
             .NoHorizontalScroll()
@@ -155,7 +164,8 @@ public sealed partial class WhispernetGuiWindow
                     .Padding(10, 12)
                     .Children(
                         _groupChannelsSection,
-                        _homeDirectMessagesSection
+                        _homeDirectMessagesSection,
+                        _feedArticlesSection
                     )
             );
 
@@ -198,6 +208,7 @@ public sealed partial class WhispernetGuiWindow
             _activeTab = GuiChannelTab.GeneralChat;
             if (_governedGroups.TryGetValue(groupId, out gov))
             {
+                _activePage = GuiWorkspacePage.Group;
                 IReadOnlyList<GroupChannel> channels = gov.CurrentManifest.GetEffectiveChannels();
                 GroupChannel? selected = _lastOpenedChannelByGroup.TryGetValue(groupId, out string? lastChId)
                     ? channels.FirstOrDefault(c => c.ChannelId.Value.Equals(lastChId, StringComparison.OrdinalIgnoreCase))
@@ -209,6 +220,7 @@ public sealed partial class WhispernetGuiWindow
             }
             else
             {
+                _activePage = GuiWorkspacePage.Home;
                 var gid = new GroupId(groupId);
                 _activeChannelId = gid.IsValid ? ChannelId.DefaultGeneralFor(gid).Value : groupId;
                 _activeChannelName = ChannelId.DefaultGeneralName;
@@ -231,6 +243,7 @@ public sealed partial class WhispernetGuiWindow
         GroupGovernanceState? gov;
         lock (_stateLock)
         {
+            _activePage = GuiWorkspacePage.Group;
             _activeChannelId = channelId;
             _activeChannelName = channelName;
             _lastOpenedChannelByGroup[_activeGroupId] = channelId;
