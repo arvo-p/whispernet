@@ -12,13 +12,80 @@ Causal DAGs, CRDTs, DTN blind tags, or SQLite internals.
 --------------------------------------------------------------------------------
 1. SETUP & RUNTIME ATTACHMENT
 --------------------------------------------------------------------------------
-- new WhispernetClientFacade(accountService, govService, chatEventService, friendService)
+- new WhispernetClientFacade(accountService, govService, chatEventService, trustedPeerService)
 - AttachRuntime(AccountSession? session, IMeshTransport? transport,
                 GroupMeshService? meshService, DirectMessagingService? dmService)
     Binds the active unlocked session and network services to the facade.
 - Properties:
     CurrentSession -> AccountSession?
-    Friends        -> IFriendDirectory (read-only friend list & request queries)
+    TrustedPeers   -> ITrustedPeerDirectory (read-only trusted peer list & request queries)
+
+Exemple d'utilisation (C#) :
+
+    // 1. Initialiser le service de comptes local (utilise le dossier AppData par défaut si aucun chemin n'est passé)
+    IAccountService accountService = new AccountService();
+
+    // 2. Créer les services applicatifs requis par la façade
+    var chatEventService = new ChatEventService(accountService);
+    var govService = new GroupGovernanceService(accountService);
+    var trustedPeerService = new TrustedpeerService(accountService);
+
+    // 3. Instancier la façade GUI <-> Réseau
+    var facade = new WhispernetClientFacade(
+        accountService,
+        govService,
+        chatEventService,
+        trustedPeerService);
+
+    // 4. (Optionnel) S'abonner aux événements de notification et d'anti-spam
+    facade.NotificationRaised += notif => { /* afficher notif.Title / notif.Body */ };
+    facade.ComposerBlockChanged += (isBlocked, bits) => { /* bloquer/débloquer le champ texte */ };
+
+    // 5. Déverrouiller un compte puis attacher le runtime réseau une fois démarré
+    AccountSession session = await facade.UnlockAccountAsync(authorId, password);
+    facade.AttachRuntime(session, transport, meshService, dmService);
+
+Explications des paramètres du constructeur :
+- accountService     (IAccountService)        : gère la création, le chiffrement et le déverrouillage des identités locales (ECDSA P-256).
+- govService         (GroupGovernanceService) : gère les groupes gouvernés, les manifestes signés, les liens d'invitation et la modération.
+- chatEventService   (ChatEventService)       : crée, signe et vérifie les messages dans le DAG causal des salons de discussion.
+- trustedPeerService (TrustedpeerService)     : gère la liste des pairs de confiance (trusted peers), les demandes de confiance et le maillage organique.
+
+Exemple d'utilisation pour AttachRuntime (C#) :
+
+    // 1. Démarrer le transport réseau (ex: DaemonMeshTransport via whispernetd)
+    var transport = new DaemonMeshTransport();
+    await transport.ConnectAsync(ct);
+
+    // 2. Initialiser le routeur de maillage de groupes et le service de messages directs (DM)
+    var meshService = new GroupMeshService(transport);
+    var dmRepo = new SqliteDirectMessageRepository(
+        WhispernetPaths.GetDirectMessagesDbPath(dataRoot, session.Profile.AuthorId));
+    await dmRepo.InitializeAsync(ct);
+    var dmService = new DirectMessagingService(
+        accountService,
+        session,
+        transport,
+        meshService,
+        dmRepo,
+        () => loadedGroups);
+
+    // 3. Brancher la boucle de réception réseau et les services
+    transport.StartAcceptLoop(meshService.HandleIncomingPayload, meshCts.Token);
+    trustedPeerService.AttachMesh(transport, meshService, dmService);
+
+    // 4. Lier la session déverrouillée et les services réseau à la façade
+    facade.AttachRuntime(session, transport, meshService, dmService);
+
+    // Pour détacher lors de l'arrêt du maillage ou du verrouillage du compte :
+    // facade.AttachRuntime(session, null, null, null);
+    // ou facade.LockAccount();
+
+Explications des paramètres de AttachRuntime :
+- session     (AccountSession?)         : la session du compte actuellement déverrouillé (null si aucun compte n'est ouvert).
+- transport   (IMeshTransport?)         : le transport P2P actif (Iroh direct ou DaemonMeshTransport via D-Bus / Named Pipe).
+- meshService (GroupMeshService?)       : le service qui gère la diffusion et la synchronisation des paquets de groupes et de pairs de confiance sur le maillage.
+- dmService   (DirectMessagingService?) : le service responsable du chiffrement E2EE (ECDH P-256 + AES-GCM) et de l'envoi/réception des messages directs 1-à-1.
 
 --------------------------------------------------------------------------------
 2. ACCOUNT FUNCTIONS
@@ -30,7 +97,7 @@ Causal DAGs, CRDTs, DTN blind tags, or SQLite internals.
     Creates a new ECDSA P-256 identity (optionally password-protected).
 
 - Task<AccountSession> UnlockAccountAsync(AuthorId authorId, string? password = null, CancellationToken ct = default)
-    Unlocks an account, loads its friend graph from vault, and sets CurrentSession.
+    Unlocks an account, loads its trusted-peer graph from vault, and sets CurrentSession.
 
 - void LockAccount()
     Clears the active session and runtime references.
@@ -80,30 +147,30 @@ Causal DAGs, CRDTs, DTN blind tags, or SQLite internals.
     Removes a pending join request from the local moderation queue.
 
 --------------------------------------------------------------------------------
-4. FRIEND & DIRECT MESSAGE FUNCTIONS
+4. TRUSTED PEER & DIRECT MESSAGE FUNCTIONS
 --------------------------------------------------------------------------------
-- string CreateFriendLink()
-    Generates your shareable "whispernet://friend/..." link.
+- string CreateTrustedPeerLink()
+    Generates your shareable "whispernet://trustedpeer/..." link.
 
-- Task<FriendEntry> SendFriendRequestByLinkAsync(string friendLink, CancellationToken ct = default)
-    Parses a friend link and sends a signed FriendRequestPacket.
+- Task<TrustedPeerEntry> SendTrustedPeerRequestByLinkAsync(string trustedPeerLink, CancellationToken ct = default)
+    Parses a trusted peer link and sends a signed TrustedPeerRequestPacket.
 
-- Task<FriendEntry> SendFriendRequestAsync(AuthorId recipientAuthorId, string recipientPublicKeySpkiBase64,
-                                           string recipientDisplayName, NodeId? recipientNodeId = null,
-                                           CancellationToken ct = default)
-    Sends a signed FriendRequestPacket directly (e.g. from a group member profile).
+- Task<TrustedPeerEntry> SendTrustedPeerRequestAsync(AuthorId recipientAuthorId, string recipientPublicKeySpkiBase64,
+                                                     string recipientDisplayName, NodeId? recipientNodeId = null,
+                                                     CancellationToken ct = default)
+    Sends a signed TrustedPeerRequestPacket directly (e.g. from a group member profile).
 
-- Task<FriendEntry> AcceptFriendRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
-    Accepts an incoming friend request, registers the contact for E2EE DMs, and updates the organic friend mesh.
+- Task<TrustedPeerEntry> AcceptTrustedPeerRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+    Accepts an incoming trusted peer request, registers the contact for E2EE DMs, and updates the organic mesh.
 
-- Task<FriendEntry> RejectFriendRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
-    Rejects an incoming friend request.
+- Task<TrustedPeerEntry> RejectTrustedPeerRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+    Rejects an incoming trusted peer request.
 
-- Task RemoveFriendAsync(AuthorId peerAuthorId, CancellationToken ct = default)
-    Removes a friend locally and sends a signed FriendRemovePacket.
+- Task RemoveTrustedPeerAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+    Removes a trusted peer locally and sends a signed TrustedPeerRemovePacket.
 
-- Task SetRestrictDmsToFriendsAsync(bool restrictToFriends, CancellationToken ct = default)
-    Toggles whether 1-on-1 DMs are restricted strictly to accepted friends.
+- Task SetRestrictDmsToTrustedPeersAsync(bool restrictToTrustedPeers, CancellationToken ct = default)
+    Toggles whether 1-on-1 DMs are restricted strictly to accepted trusted peers.
 
 - Task<DirectMessageRecord> SendDirectMessageAsync(AuthorId recipientAuthorId, string content,
                                                    string? recipientSpkiBase64 = null,
@@ -128,8 +195,8 @@ Causal DAGs, CRDTs, DTN blind tags, or SQLite internals.
     and NotificationEvaluator.IsHeadDirectMessage(...) for DMs so messages inserted
     in the middle of chat history do NOT trigger notifications.
 
-- WhispernetNotification NotifyFriendRequest(AuthorId senderId, string senderName)
-    Emits NotificationKind.FriendRequest for an incoming friend request.
+- WhispernetNotification NotifyTrustedPeerRequest(AuthorId senderId, string senderName)
+    Emits NotificationKind.TrustedPeerRequest for an incoming trusted peer request.
 
 - WhispernetNotification NotifyGroupJoinRequest(GroupId groupId, string groupTitle,
                                                 AuthorId requesterId, string requesterName)
