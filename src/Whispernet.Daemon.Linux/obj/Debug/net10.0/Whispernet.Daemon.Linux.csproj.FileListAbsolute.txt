@@ -29,3 +29,4 @@
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Linux/obj/Debug/net10.0/whispernetd.pdb
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Linux/obj/Debug/net10.0/Whispernet.Daemon.Linux.genruntimeconfig.cache
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Linux/obj/Debug/net10.0/ref/whispernetd.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Linux/bin/Debug/net10.0/runtimes/win-x64/native/iroh_bindgen.dll

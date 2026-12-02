@@ -5,7 +5,7 @@ namespace Whispernet.App.Messaging;
 public enum NotificationKind
 {
     NewMessage = 0,
-    FriendRequest = 1,
+    TrustedPeerRequest = 1,
     GroupJoinRequest = 2
 }
 

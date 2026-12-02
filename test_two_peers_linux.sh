@@ -16,8 +16,8 @@ pkill -f "Whispernet.Client.Linux.Gui.dll" || true
 sleep 0.5
 
 echo "[test_two_peers] Building Whispernet.Daemon.Linux and Whispernet.Client.Linux.Gui..."
-dotnet build "$SCRIPT_DIR/src/Whispernet.Daemon.Linux/Whispernet.Daemon.Linux.csproj" --no-restore
-dotnet build "$SCRIPT_DIR/src/Whispernet.Client.Linux.Gui/Whispernet.Client.Linux.Gui.csproj" --no-restore
+dotnet build "$SCRIPT_DIR/src/Whispernet.Daemon.Linux/Whispernet.Daemon.Linux.csproj" 
+dotnet build "$SCRIPT_DIR/src/Whispernet.Client.Linux.Gui/Whispernet.Client.Linux.Gui.csproj" 
 
 DAEMON_DLL="$SCRIPT_DIR/src/Whispernet.Daemon.Linux/bin/Debug/net10.0/whispernetd.dll"
 GUI_DLL="$SCRIPT_DIR/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Whispernet.Client.Linux.Gui.dll"

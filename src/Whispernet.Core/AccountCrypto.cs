@@ -102,10 +102,10 @@ public static class AccountCrypto
         return Convert.ToHexStringLower(mac);
     }
 
-    public static string ComputeMutualFriendHashHex(ReadOnlySpan<byte> pairSecret, long dayIndex, AuthorId friendAuthorId)
+    public static string ComputeMutualTrustedPeerHashHex(ReadOnlySpan<byte> pairSecret, long dayIndex, AuthorId trustedPeerAuthorId)
     {
-        byte[] idBytes = System.Text.Encoding.UTF8.GetBytes(friendAuthorId.Value);
-        ReadOnlySpan<byte> prefix = "WHISPERNET_MUTUAL_FRIEND_V1"u8;
+        byte[] idBytes = System.Text.Encoding.UTF8.GetBytes(trustedPeerAuthorId.Value);
+        ReadOnlySpan<byte> prefix = "WHISPERNET_MUTUAL_TRUSTED_PEER_V1"u8;
         byte[] input = new byte[prefix.Length + 8 + idBytes.Length];
         prefix.CopyTo(input);
         System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(input.AsSpan(prefix.Length, 8), dayIndex);

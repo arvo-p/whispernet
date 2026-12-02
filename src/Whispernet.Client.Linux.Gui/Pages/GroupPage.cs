@@ -370,9 +370,9 @@ public sealed partial class WhispernetGuiWindow
                 .IsEnabled(true)
                 .Background(ColBlurple);
         }
-        if (_rightAddFriendBtn is not null)
+        if (_rightAddTrustedPeerBtn is not null)
         {
-            _rightAddFriendBtn.IsVisible = false;
+            _rightAddTrustedPeerBtn.IsVisible = false;
         }
         if (_rightDmRestrictBtn is not null)
         {

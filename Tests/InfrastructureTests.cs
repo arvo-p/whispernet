@@ -25,7 +25,7 @@ public static class InfrastructureTests
         RunTest("1.6 GroupGovernanceEngine (Manifest + LWW-CRDT + Moderation + Tombstone)", TestGroupGovernancePhase1);
         RunTest("1.7 Governance DAG Replay + Demotion Rollback + Log Compaction", TestGovernanceDagReplayAndCompaction);
         RunTest("1.8 PeerActivityTimetable (Weekday vs Weekend) + PRoPHET Top-3 Mutual Relays", TestPeerActivityTimetableAndProphetRelays);
-        RunTest("1.9 FriendGraphEngine (Request/Accept/Reject/Remove + Mutual + Security)", TestFriendGraphEngineProtocol);
+        RunTest("1.9 TrustedPeerGraphEngine (Request/Accept/Reject/Remove + Mutual + Security)", TestTrustedPeerGraphEngineProtocol);
         RunTest("1.10 NotificationEvaluator (Head-Only vs Middle-of-History DAG & DM)", TestNotificationHeadVsMiddleHistory);
         RunTest("1.11 HashcashRateLimiter (Memory-Hard PoW + Exponential Difficulty + InvalidSig)", TestHashcashMemoryHardAndExponentialDifficulty);
         RunTest("1.12 CausalDagEngine (5000-Msg / 30-Day Sync Cap & Newest-First Batching)", TestBoundedDagResyncNewestFirst);
@@ -35,11 +35,11 @@ public static class InfrastructureTests
         await RunTestAsync("2.2 AccountService + WhispernetPaths (ECDSA + PBKDF2 + AES-GCM)", TestAccountServiceAsync);
         await RunTestAsync("2.3 GroupGovernanceService + GroupMeshService (Phase 2)", TestGroupGovernancePhase2Async);
         await RunTestAsync("2.4 ECDH Pair Secret + Blind-Tag HMAC + UUID Deduplication", TestDirectMessageCryptoAndDedupAsync);
-        await RunTestAsync("2.5 FriendService (Vault Persistence + Friend Link + DM Policy)", TestFriendServiceVaultAndPolicyAsync);
+        await RunTestAsync("2.5 TrustedpeerService (Vault Persistence + TrustedPeer Link + DM Policy)", TestTrustedpeerServiceVaultAndPolicyAsync);
         await RunTestAsync("2.6 WhispernetClientFacade (Account, Links & Notifications)", TestFacadeAndLinksNotificationsAsync);
         await RunTestAsync("2.7 WhispernetClientFacade (Composer Block While Solving Hashcash)", TestFacadeComposerBlockWhileSolvingHashcashAsync);
-        await RunTestAsync("2.8 FriendService (Retry Timer + Request/Response ACK + 7-Day TTL)", TestFriendRetryAckAndTtlAsync);
-        await RunTestAsync("2.9 FriendService (Daily Salted Mutual Friend Sync & DM Relay Selection)", TestDailyMutualFriendSyncAndRelayAsync);
+        await RunTestAsync("2.8 TrustedpeerService (Retry Timer + Request/Response ACK + 7-Day TTL)", TestTrustedPeerRetryAckAndTtlAsync);
+        await RunTestAsync("2.9 TrustedpeerService (Daily Salted Mutual TrustedPeer Sync & DM Relay Selection)", TestDailyMutualTrustedPeerSyncAndRelayAsync);
 
         // Niveau 3 : Réseau réel Iroh QUIC + Mainline DHT (par NodeId seul)
         await RunTestAsync("3.1 Iroh QUIC + Discovery All (GroupMeshService 1-to-1)", TestRealIrohMainlineDhtDirectMessagingAsync);
@@ -48,7 +48,7 @@ public static class InfrastructureTests
         await RunTestAsync("3.4 ChatDAG Batched Topological Slice Sync (Stream 0x02, 500/batch)", TestLiveDagTopologicalSliceSyncAsync);
         await RunTestAsync("3.5 1-on-1 Live QUIC ACK + Typing + PRoPHET Blind-Tagged Relay Fallback", TestLiveDirectMessagingAckAndDtnFallbackAsync);
         await RunTestAsync("3.6 WhispernetDaemonHost Unattended Blind DTN Relay & Watch-Tag Claim", TestDaemonUnattendedBlindRelayAsync);
-        await RunTestAsync("3.7 Two WhispernetDaemonHost Instances Live Friend & Group Sync", TestTwoDaemonsFriendAndGroupSyncAsync);
+        await RunTestAsync("3.7 Two WhispernetDaemonHost Instances Live TrustedPeer & Group Sync", TestTwoDaemonsTrustedPeerAndGroupSyncAsync);
 
         Console.WriteLine("\nTOUS LES TESTS ONT RÉUSSI AVEC SUCCÈS !");
         return 0;
@@ -844,7 +844,7 @@ public static class InfrastructureTests
             govService.AcceptPendingMember(alice, groupA, charlieProf.AuthorId);
             Assert(govService.GetPendingJoinRequests(groupA.GroupId).Count == 0, "Pending queue must be empty after accept.");
 
-            // 3. Anti-entropy sync & non-friend fallback via GroupMeshService
+            // 3. Anti-entropy sync & untrusted peer fallback via GroupMeshService
             using var aliceTransport = IrohEndpointAdapter.CreateAndBind("/whispernet/grp2-a/1", enableRelay: false, onlineTimeoutMs: 500);
             using var charlieTransport = IrohEndpointAdapter.CreateAndBind("/whispernet/grp2-c/1", enableRelay: false, onlineTimeoutMs: 500);
 
@@ -856,10 +856,10 @@ public static class InfrastructureTests
             Assert(charlieMesh.ApplySyncPayload(syncPayload, accountService.VerifySignature, out string? syncErr),
                 $"Charlie sync failed: {syncErr}");
 
-            // Charlie has 0 online friends -> falls back to non-friend Admitted room members (Alice & Bob)
-            IReadOnlyList<NodeId> fallbackTargets = charlieMesh.GetReconnectTargets(groupA.GroupId, onlineFriends: Array.Empty<NodeId>());
+            // Charlie has 0 online trustedPeers -> falls back to untrusted peer Admitted room members (Alice & Bob)
+            IReadOnlyList<NodeId> fallbackTargets = charlieMesh.GetReconnectTargets(groupA.GroupId, onlineTrustedPeers: Array.Empty<NodeId>());
             Assert(fallbackTargets.Contains(new NodeId("node_alice")) && fallbackTargets.Contains(new NodeId("node_bob")),
-                "Zero-friends fallback must return Admitted non-friend room EndpointIds.");
+                "Zero-trusted-peers fallback must return Admitted untrusted peer room EndpointIds.");
 
             // 4. Multi-group QUIC ref-counting: Bob is in both groupA and groupB
             ModerationAction admitBobInB = govService.SignModerationAction(
@@ -1218,7 +1218,7 @@ public static class InfrastructureTests
             await repoB.InitializeAsync();
             await repoR.InitializeAsync();
 
-            // Shared governed group so RelayPeer is a mutual friend in the same group
+            // Shared governed group so RelayPeer is a mutual trusted peer in the same group
             var groupId = GroupId.FromOwnerPublicKeySpki(Convert.FromBase64String(profA.PublicKeySpkiBase64));
             var manifest = new GroupManifest(groupId, profA.PublicKeySpkiBase64, 1, "DmTestGroup", false, null, null, null, false,
                 new Dictionary<AuthorId, string> { [profA.AuthorId] = profA.PublicKeySpkiBase64 }, DateTimeOffset.UtcNow, "sig", 0, null,
@@ -1379,7 +1379,7 @@ public static class InfrastructureTests
         }
     }
 
-    private static void TestFriendGraphEngineProtocol()
+    private static void TestTrustedPeerGraphEngineProtocol()
     {
         using var aliceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var bobKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -1397,42 +1397,42 @@ public static class InfrastructureTests
             return ecdsa.VerifyData(data, sig, HashAlgorithmName.SHA256);
         }
 
-        var bobState = new FriendGraphState(bobId);
-        var reqUnsigned = new FriendRequestPacket(
+        var bobState = new TrustedPeerGraphState(bobId);
+        var reqUnsigned = new TrustedPeerRequestPacket(
             Guid.NewGuid(), aliceId, bobId, aliceSpkiB64, "Alice", new NodeId("node-alice"), 1, DateTimeOffset.UtcNow, string.Empty);
         var reqSigned = reqUnsigned with { SignatureBase64 = Convert.ToBase64String(aliceKey.SignData(reqUnsigned.BuildSignableBytes(), HashAlgorithmName.SHA256)) };
 
         // Forged signature must fail
         var forged = reqSigned with { SenderDisplayName = "Mallory" };
-        Assert(!FriendGraphEngine.TryApplyIncomingRequest(bobState, forged, VerifySig, out _, out _), "Forged friend request should be rejected.");
+        Assert(!TrustedPeerGraphEngine.TryApplyIncomingRequest(bobState, forged, VerifySig, out _, out _), "Forged trust request should be rejected.");
 
         // Valid incoming request
-        Assert(FriendGraphEngine.TryApplyIncomingRequest(bobState, reqSigned, VerifySig, out bool autoAccepted, out string? err), $"Valid request failed: {err}");
-        Assert(!autoAccepted && bobState.GetStatus(aliceId) == FriendStatus.PendingIncoming, "Expected PendingIncoming.");
+        Assert(TrustedPeerGraphEngine.TryApplyIncomingRequest(bobState, reqSigned, VerifySig, out bool autoAccepted, out string? err), $"Valid request failed: {err}");
+        Assert(!autoAccepted && bobState.GetStatus(aliceId) == TrustedPeerStatus.PendingIncoming, "Expected PendingIncoming.");
 
         // Stale request with same/lower clock must fail
-        Assert(!FriendGraphEngine.TryApplyIncomingRequest(bobState, reqSigned, VerifySig, out _, out _), "Stale clock request should be rejected.");
+        Assert(!TrustedPeerGraphEngine.TryApplyIncomingRequest(bobState, reqSigned, VerifySig, out _, out _), "Stale clock request should be rejected.");
 
-        // Accept on Alice's side via FriendResponsePacket
-        var aliceState = new FriendGraphState(aliceId);
-        aliceState.Entries[bobId] = new FriendEntry(bobId, bobSpkiB64, "Bob", new NodeId("node-bob"), FriendStatus.PendingOutgoing, 1, DateTimeOffset.UtcNow);
-        var respUnsigned = new FriendResponsePacket(
+        // Accept on Alice's side via TrustedPeerResponsePacket
+        var aliceState = new TrustedPeerGraphState(aliceId);
+        aliceState.Entries[bobId] = new TrustedPeerEntry(bobId, bobSpkiB64, "Bob", new NodeId("node-bob"), TrustedPeerStatus.PendingOutgoing, 1, DateTimeOffset.UtcNow);
+        var respUnsigned = new TrustedPeerResponsePacket(
             Guid.NewGuid(), bobId, aliceId, bobSpkiB64, "Bob", new NodeId("node-bob"), Accepted: true, LogicalClock: 2, DateTimeOffset.UtcNow, string.Empty);
         var respSigned = respUnsigned with { SignatureBase64 = Convert.ToBase64String(bobKey.SignData(respUnsigned.BuildSignableBytes(), HashAlgorithmName.SHA256)) };
-        Assert(FriendGraphEngine.TryApplyIncomingResponse(aliceState, respSigned, VerifySig, out err), $"Valid accept response failed: {err}");
-        Assert(aliceState.IsFriend(bobId), "Alice should now have Bob as Accepted friend.");
+        Assert(TrustedPeerGraphEngine.TryApplyIncomingResponse(aliceState, respSigned, VerifySig, out err), $"Valid accept response failed: {err}");
+        Assert(aliceState.IsTrustedPeer(bobId), "Alice should now have Bob as Accepted trusted peer.");
 
-        // Remove on Alice's side via FriendRemovePacket from Bob
-        var remUnsigned = new FriendRemovePacket(Guid.NewGuid(), bobId, aliceId, bobSpkiB64, 3, DateTimeOffset.UtcNow, string.Empty);
+        // Remove on Alice's side via TrustedPeerRemovePacket from Bob
+        var remUnsigned = new TrustedPeerRemovePacket(Guid.NewGuid(), bobId, aliceId, bobSpkiB64, 3, DateTimeOffset.UtcNow, string.Empty);
         var remSigned = remUnsigned with { SignatureBase64 = Convert.ToBase64String(bobKey.SignData(remUnsigned.BuildSignableBytes(), HashAlgorithmName.SHA256)) };
-        Assert(FriendGraphEngine.TryApplyIncomingRemove(aliceState, remSigned, VerifySig, out err), $"Valid remove failed: {err}");
-        Assert(!aliceState.IsFriend(bobId) && aliceState.GetStatus(bobId) == FriendStatus.Removed, "Expected Removed status.");
+        Assert(TrustedPeerGraphEngine.TryApplyIncomingRemove(aliceState, remSigned, VerifySig, out err), $"Valid remove failed: {err}");
+        Assert(!aliceState.IsTrustedPeer(bobId) && aliceState.GetStatus(bobId) == TrustedPeerStatus.Removed, "Expected Removed status.");
 
-        // Simultaneous mutual friend request -> autoAccepted
-        var mutualState = new FriendGraphState(bobId);
-        mutualState.Entries[aliceId] = new FriendEntry(aliceId, aliceSpkiB64, "Alice", null, FriendStatus.PendingOutgoing, 1, DateTimeOffset.UtcNow);
-        Assert(FriendGraphEngine.TryApplyIncomingRequest(mutualState, reqSigned, VerifySig, out bool mutualAccepted, out err), $"Mutual request failed: {err}");
-        Assert(mutualAccepted && mutualState.IsFriend(aliceId), "Simultaneous mutual request should auto-promote to Accepted.");
+        // Simultaneous mutual trusted peer request -> autoAccepted
+        var mutualState = new TrustedPeerGraphState(bobId);
+        mutualState.Entries[aliceId] = new TrustedPeerEntry(aliceId, aliceSpkiB64, "Alice", null, TrustedPeerStatus.PendingOutgoing, 1, DateTimeOffset.UtcNow);
+        Assert(TrustedPeerGraphEngine.TryApplyIncomingRequest(mutualState, reqSigned, VerifySig, out bool mutualAccepted, out err), $"Mutual request failed: {err}");
+        Assert(mutualAccepted && mutualState.IsTrustedPeer(aliceId), "Simultaneous mutual request should auto-promote to Accepted.");
     }
 
     private sealed class ToggleableMeshTransport : IMeshTransport
@@ -1470,7 +1470,7 @@ public static class InfrastructureTests
         public void Dispose() { }
     }
 
-    private static async Task TestDailyMutualFriendSyncAndRelayAsync()
+    private static async Task TestDailyMutualTrustedPeerSyncAndRelayAsync()
     {
         string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_mutual_sync_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
@@ -1505,39 +1505,39 @@ public static class InfrastructureTests
             tAlice.StartAcceptLoop(mAlice.HandleIncomingPayload, CancellationToken.None);
             tBob.StartAcceptLoop(mBob.HandleIncomingPayload, CancellationToken.None);
 
-            using var fAlice = new FriendService(acctAlice);
-            using var fBob = new FriendService(acctBob);
+            using var fAlice = new TrustedpeerService(acctAlice);
+            using var fBob = new TrustedpeerService(acctBob);
             await fAlice.LoadFromVaultAsync(sAlice);
             await fBob.LoadFromVaultAsync(sBob);
 
-            static async Task MakeMutualFriendsAsync(FriendService a, AccountProfile pa, NodeId na, FriendService b, AccountProfile pb, NodeId nb)
+            static async Task MakeMutualTrustedPeersAsync(TrustedpeerService a, AccountProfile pa, NodeId na, TrustedpeerService b, AccountProfile pb, NodeId nb)
             {
-                await a.SendFriendRequestAsync(pb.AuthorId, pb.PublicKeySpkiBase64, pb.Username, nb);
-                await b.SendFriendRequestAsync(pa.AuthorId, pa.PublicKeySpkiBase64, pa.Username, na);
+                await a.SendTrustedPeerRequestAsync(pb.AuthorId, pb.PublicKeySpkiBase64, pb.Username, nb);
+                await b.SendTrustedPeerRequestAsync(pa.AuthorId, pa.PublicKeySpkiBase64, pa.Username, na);
             }
 
-            mAlice.FriendRequestReceived += pkt => _ = fAlice.HandleIncomingFriendRequestAsync(pkt);
-            mAlice.FriendResponseReceived += pkt => _ = fAlice.HandleIncomingFriendResponseAsync(pkt);
-            mAlice.FriendPacketAckReceived += ack => _ = fAlice.HandleIncomingFriendPacketAckAsync(ack);
-            mAlice.MutualFriendSyncReceived += pkt => _ = fAlice.HandleIncomingMutualFriendSyncAsync(pkt);
+            mAlice.TrustedPeerRequestReceived += pkt => _ = fAlice.HandleIncomingTrustedPeerRequestAsync(pkt);
+            mAlice.TrustedPeerResponseReceived += pkt => _ = fAlice.HandleIncomingTrustedPeerResponseAsync(pkt);
+            mAlice.TrustedPeerPacketAckReceived += ack => _ = fAlice.HandleIncomingTrustedPeerPacketAckAsync(ack);
+            mAlice.MutualTrustedPeerSyncReceived += pkt => _ = fAlice.HandleIncomingMutualTrustedPeerSyncAsync(pkt);
 
-            mBob.FriendRequestReceived += pkt => _ = fBob.HandleIncomingFriendRequestAsync(pkt);
-            mBob.FriendResponseReceived += pkt => _ = fBob.HandleIncomingFriendResponseAsync(pkt);
-            mBob.FriendPacketAckReceived += ack => _ = fBob.HandleIncomingFriendPacketAckAsync(ack);
-            mBob.MutualFriendSyncReceived += pkt => _ = fBob.HandleIncomingMutualFriendSyncAsync(pkt);
+            mBob.TrustedPeerRequestReceived += pkt => _ = fBob.HandleIncomingTrustedPeerRequestAsync(pkt);
+            mBob.TrustedPeerResponseReceived += pkt => _ = fBob.HandleIncomingTrustedPeerResponseAsync(pkt);
+            mBob.TrustedPeerPacketAckReceived += ack => _ = fBob.HandleIncomingTrustedPeerPacketAckAsync(ack);
+            mBob.MutualTrustedPeerSyncReceived += pkt => _ = fBob.HandleIncomingMutualTrustedPeerSyncAsync(pkt);
 
             fAlice.AttachMesh(tAlice, mAlice, null);
             fBob.AttachMesh(tBob, mBob, null);
 
             // Alice <-> Bob
-            await MakeMutualFriendsAsync(fAlice, pAlice, nAlice, fBob, pBob, nBob);
-            for (int i = 0; i < 20 && (!fAlice.IsFriend(pBob.AuthorId) || !fBob.IsFriend(pAlice.AuthorId)); i++)
+            await MakeMutualTrustedPeersAsync(fAlice, pAlice, nAlice, fBob, pBob, nBob);
+            for (int i = 0; i < 20 && (!fAlice.IsTrustedPeer(pBob.AuthorId) || !fBob.IsTrustedPeer(pAlice.AuthorId)); i++)
             {
                 await Task.Delay(30);
             }
-            Assert(fAlice.IsFriend(pBob.AuthorId) && fBob.IsFriend(pAlice.AuthorId), "Alice and Bob must be Accepted friends.");
+            Assert(fAlice.IsTrustedPeer(pBob.AuthorId) && fBob.IsTrustedPeer(pAlice.AuthorId), "Alice and Bob must be Accepted trusted peers.");
 
-            // Add Carol as mutual friend, Dave only for Alice, Eve only for Bob (no shared groups)
+            // Add Carol as mutual trusted peer, Dave only for Alice, Eve only for Bob (no shared groups)
             using AccountSession sCarol = await acctCarol.UnlockAccountAsync(pCarol.AuthorId, null);
             using AccountSession sDave = await acctDave.UnlockAccountAsync(pDave.AuthorId, null);
             using AccountSession sEve = await acctEve.UnlockAccountAsync(pEve.AuthorId, null);
@@ -1550,47 +1550,47 @@ public static class InfrastructureTests
             tCarol.StartAcceptLoop(mCarol.HandleIncomingPayload, CancellationToken.None);
             tDave.StartAcceptLoop(mDave.HandleIncomingPayload, CancellationToken.None);
             tEve.StartAcceptLoop(mEve.HandleIncomingPayload, CancellationToken.None);
-            using var fCarol = new FriendService(acctCarol);
-            using var fDave = new FriendService(acctDave);
-            using var fEve = new FriendService(acctEve);
+            using var fCarol = new TrustedpeerService(acctCarol);
+            using var fDave = new TrustedpeerService(acctDave);
+            using var fEve = new TrustedpeerService(acctEve);
             await fCarol.LoadFromVaultAsync(sCarol);
             await fDave.LoadFromVaultAsync(sDave);
             await fEve.LoadFromVaultAsync(sEve);
-            mCarol.FriendRequestReceived += pkt => _ = fCarol.HandleIncomingFriendRequestAsync(pkt);
-            mDave.FriendRequestReceived += pkt => _ = fDave.HandleIncomingFriendRequestAsync(pkt);
-            mEve.FriendRequestReceived += pkt => _ = fEve.HandleIncomingFriendRequestAsync(pkt);
+            mCarol.TrustedPeerRequestReceived += pkt => _ = fCarol.HandleIncomingTrustedPeerRequestAsync(pkt);
+            mDave.TrustedPeerRequestReceived += pkt => _ = fDave.HandleIncomingTrustedPeerRequestAsync(pkt);
+            mEve.TrustedPeerRequestReceived += pkt => _ = fEve.HandleIncomingTrustedPeerRequestAsync(pkt);
             fCarol.AttachMesh(tCarol, mCarol, null);
             fDave.AttachMesh(tDave, mDave, null);
             fEve.AttachMesh(tEve, mEve, null);
 
-            await fAlice.SendFriendRequestAsync(pCarol.AuthorId, pCarol.PublicKeySpkiBase64, "Carol", nCarol);
-            await fCarol.AcceptFriendRequestAsync(pAlice.AuthorId);
-            await fBob.SendFriendRequestAsync(pCarol.AuthorId, pCarol.PublicKeySpkiBase64, "Carol", nCarol);
-            await fCarol.AcceptFriendRequestAsync(pBob.AuthorId);
-            await fAlice.SendFriendRequestAsync(pDave.AuthorId, pDave.PublicKeySpkiBase64, "Dave", nDave);
-            await fDave.AcceptFriendRequestAsync(pAlice.AuthorId);
-            await fBob.SendFriendRequestAsync(pEve.AuthorId, pEve.PublicKeySpkiBase64, "Eve", nEve);
-            await fEve.AcceptFriendRequestAsync(pBob.AuthorId);
+            await fAlice.SendTrustedPeerRequestAsync(pCarol.AuthorId, pCarol.PublicKeySpkiBase64, "Carol", nCarol);
+            await fCarol.AcceptTrustedPeerRequestAsync(pAlice.AuthorId);
+            await fBob.SendTrustedPeerRequestAsync(pCarol.AuthorId, pCarol.PublicKeySpkiBase64, "Carol", nCarol);
+            await fCarol.AcceptTrustedPeerRequestAsync(pBob.AuthorId);
+            await fAlice.SendTrustedPeerRequestAsync(pDave.AuthorId, pDave.PublicKeySpkiBase64, "Dave", nDave);
+            await fDave.AcceptTrustedPeerRequestAsync(pAlice.AuthorId);
+            await fBob.SendTrustedPeerRequestAsync(pEve.AuthorId, pEve.PublicKeySpkiBase64, "Eve", nEve);
+            await fEve.AcceptTrustedPeerRequestAsync(pBob.AuthorId);
 
             // Wait for Carol/Dave/Eve accept responses to land
-            for (int i = 0; i < 40 && (!fAlice.IsFriend(pCarol.AuthorId) || !fBob.IsFriend(pCarol.AuthorId) || !fAlice.IsFriend(pDave.AuthorId) || !fBob.IsFriend(pEve.AuthorId)); i++)
+            for (int i = 0; i < 40 && (!fAlice.IsTrustedPeer(pCarol.AuthorId) || !fBob.IsTrustedPeer(pCarol.AuthorId) || !fAlice.IsTrustedPeer(pDave.AuthorId) || !fBob.IsTrustedPeer(pEve.AuthorId)); i++)
             {
                 await Task.Delay(30);
             }
 
-            // Trigger daily mutual friend sync between Alice and Bob
-            await fAlice.SyncMutualFriendsIfDueAsync(nBob);
-            for (int i = 0; i < 40 && (fAlice.GetMutualFriendsWith(pBob.AuthorId).Count == 0 || fBob.GetMutualFriendsWith(pAlice.AuthorId).Count == 0); i++)
+            // Trigger daily mutual trusted peer sync between Alice and Bob
+            await fAlice.SyncMutualTrustedPeersIfDueAsync(nBob);
+            for (int i = 0; i < 40 && (fAlice.GetMutualTrustedPeersWith(pBob.AuthorId).Count == 0 || fBob.GetMutualTrustedPeersWith(pAlice.AuthorId).Count == 0); i++)
             {
                 await Task.Delay(30);
             }
 
-            IReadOnlySet<AuthorId> aliceMutuals = fAlice.GetMutualFriendsWith(pBob.AuthorId);
-            IReadOnlySet<AuthorId> bobMutuals = fBob.GetMutualFriendsWith(pAlice.AuthorId);
-            Assert(aliceMutuals.Count == 1 && aliceMutuals.Contains(pCarol.AuthorId), "Alice should discover only Carol as mutual friend with Bob.");
-            Assert(bobMutuals.Count == 1 && bobMutuals.Contains(pCarol.AuthorId), "Bob should discover only Carol as mutual friend with Alice.");
+            IReadOnlySet<AuthorId> aliceMutuals = fAlice.GetMutualTrustedPeersWith(pBob.AuthorId);
+            IReadOnlySet<AuthorId> bobMutuals = fBob.GetMutualTrustedPeersWith(pAlice.AuthorId);
+            Assert(aliceMutuals.Count == 1 && aliceMutuals.Contains(pCarol.AuthorId), "Alice should discover only Carol as mutual trusted peer with Bob.");
+            Assert(bobMutuals.Count == 1 && bobMutuals.Contains(pCarol.AuthorId), "Bob should discover only Carol as mutual trusted peer with Alice.");
 
-            // SelectTopRelays with NO shared groups must pick Carol (mutual friend) first
+            // SelectTopRelays with NO shared groups must pick Carol (mutual trusted peer) first
             IReadOnlyList<RelayCandidateScore> relays = ProphetRoutingEngine.SelectTopRelays(
                 pAlice.AuthorId,
                 pBob.AuthorId,
@@ -1599,9 +1599,9 @@ public static class InfrastructureTests
                 new Dictionary<AuthorId, double>(),
                 DateTimeOffset.UtcNow,
                 maxRelays: 1,
-                acceptedFriends: fAlice.GetAcceptedFriends(),
-                mutualFriendsWithRecipient: aliceMutuals);
-            Assert(relays.Count == 1 && relays[0].AuthorId == pCarol.AuthorId, "SelectTopRelays must select mutual friend Carol when no shared groups exist.");
+                acceptedTrustedPeers: fAlice.GetAcceptedTrustedPeers(),
+                mutualTrustedPeersWithRecipient: aliceMutuals);
+            Assert(relays.Count == 1 && relays[0].AuthorId == pCarol.AuthorId, "SelectTopRelays must select mutual trusted peer Carol when no shared groups exist.");
         }
         finally
         {
@@ -1612,9 +1612,9 @@ public static class InfrastructureTests
         }
     }
 
-    private static async Task TestFriendRetryAckAndTtlAsync()
+    private static async Task TestTrustedPeerRetryAckAndTtlAsync()
     {
-        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_friend_ack_test_{Guid.NewGuid():N}");
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_trustedPeer_ack_test_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
         try
         {
@@ -1636,64 +1636,64 @@ public static class InfrastructureTests
             transAlice.StartAcceptLoop(meshAlice.HandleIncomingPayload, CancellationToken.None);
             transBob.StartAcceptLoop(meshBob.HandleIncomingPayload, CancellationToken.None);
 
-            using var friendAlice = new FriendService(acctAlice, retryInterval: TimeSpan.FromMilliseconds(60), pendingLifetime: TimeSpan.FromDays(7));
-            using var friendBob = new FriendService(acctBob, retryInterval: TimeSpan.FromMilliseconds(60), pendingLifetime: TimeSpan.FromDays(7));
-            await friendAlice.LoadFromVaultAsync(sessAlice);
-            await friendBob.LoadFromVaultAsync(sessBob);
+            using var trustedPeerAlice = new TrustedpeerService(acctAlice, retryInterval: TimeSpan.FromMilliseconds(60), pendingLifetime: TimeSpan.FromDays(7));
+            using var trustedPeerBob = new TrustedpeerService(acctBob, retryInterval: TimeSpan.FromMilliseconds(60), pendingLifetime: TimeSpan.FromDays(7));
+            await trustedPeerAlice.LoadFromVaultAsync(sessAlice);
+            await trustedPeerBob.LoadFromVaultAsync(sessBob);
 
-            meshAlice.FriendRequestReceived += pkt => _ = friendAlice.HandleIncomingFriendRequestAsync(pkt);
-            meshAlice.FriendResponseReceived += pkt => _ = friendAlice.HandleIncomingFriendResponseAsync(pkt);
-            meshAlice.FriendPacketAckReceived += ack => _ = friendAlice.HandleIncomingFriendPacketAckAsync(ack);
+            meshAlice.TrustedPeerRequestReceived += pkt => _ = trustedPeerAlice.HandleIncomingTrustedPeerRequestAsync(pkt);
+            meshAlice.TrustedPeerResponseReceived += pkt => _ = trustedPeerAlice.HandleIncomingTrustedPeerResponseAsync(pkt);
+            meshAlice.TrustedPeerPacketAckReceived += ack => _ = trustedPeerAlice.HandleIncomingTrustedPeerPacketAckAsync(ack);
 
-            meshBob.FriendRequestReceived += pkt => _ = friendBob.HandleIncomingFriendRequestAsync(pkt);
-            meshBob.FriendResponseReceived += pkt => _ = friendBob.HandleIncomingFriendResponseAsync(pkt);
-            meshBob.FriendPacketAckReceived += ack => _ = friendBob.HandleIncomingFriendPacketAckAsync(ack);
+            meshBob.TrustedPeerRequestReceived += pkt => _ = trustedPeerBob.HandleIncomingTrustedPeerRequestAsync(pkt);
+            meshBob.TrustedPeerResponseReceived += pkt => _ = trustedPeerBob.HandleIncomingTrustedPeerResponseAsync(pkt);
+            meshBob.TrustedPeerPacketAckReceived += ack => _ = trustedPeerBob.HandleIncomingTrustedPeerPacketAckAsync(ack);
 
-            friendAlice.AttachMesh(transAlice, meshAlice, null);
-            friendBob.AttachMesh(transBob, meshBob, null);
+            trustedPeerAlice.AttachMesh(transAlice, meshAlice, null);
+            trustedPeerBob.AttachMesh(transBob, meshBob, null);
 
-            // 1. Alice sends friend request while Bob is offline -> queued for retry
-            await friendAlice.SendFriendRequestAsync(profBob.AuthorId, profBob.PublicKeySpkiBase64, "Bob", nodeBob);
-            Assert(friendAlice.PendingOutboundCount == 1, "FriendRequest should be queued awaiting ACK.");
-            Assert(friendBob.GetIncomingRequests().Count == 0, "Offline Bob should not have received request yet.");
+            // 1. Alice sends trust request while Bob is offline -> queued for retry
+            await trustedPeerAlice.SendTrustedPeerRequestAsync(profBob.AuthorId, profBob.PublicKeySpkiBase64, "Bob", nodeBob);
+            Assert(trustedPeerAlice.PendingOutboundCount == 1, "TrustedPeerRequest should be queued awaiting ACK.");
+            Assert(trustedPeerBob.GetIncomingRequests().Count == 0, "Offline Bob should not have received request yet.");
 
-            // 2. Bob comes online -> 60ms retry loop delivers FriendRequest, Bob sends FriendPacketAck, Alice clears queue
+            // 2. Bob comes online -> 60ms retry loop delivers TrustedPeerRequest, Bob sends TrustedPeerPacketAck, Alice clears queue
             transBob.Online = true;
-            for (int i = 0; i < 40 && (friendBob.GetIncomingRequests().Count == 0 || friendAlice.PendingOutboundCount > 0); i++)
+            for (int i = 0; i < 40 && (trustedPeerBob.GetIncomingRequests().Count == 0 || trustedPeerAlice.PendingOutboundCount > 0); i++)
             {
                 await Task.Delay(50);
             }
-            Assert(friendBob.GetIncomingRequests().Count == 1, "Bob should receive retried FriendRequest after coming online.");
-            Assert(friendAlice.PendingOutboundCount == 0, "Alice should clear FriendRequest from pending outbound after receiving FriendPacketAck.");
+            Assert(trustedPeerBob.GetIncomingRequests().Count == 1, "Bob should receive retried TrustedPeerRequest after coming online.");
+            Assert(trustedPeerAlice.PendingOutboundCount == 0, "Alice should clear TrustedPeerRequest from pending outbound after receiving TrustedPeerPacketAck.");
 
-            // 3. Alice goes offline; Bob accepts -> FriendResponse queued awaiting Alice's ACK
+            // 3. Alice goes offline; Bob accepts -> TrustedPeerResponse queued awaiting Alice's ACK
             transAlice.Online = false;
-            await friendBob.AcceptFriendRequestAsync(profAlice.AuthorId);
-            Assert(friendBob.IsFriend(profAlice.AuthorId), "Bob should have Alice as Accepted.");
-            Assert(friendBob.PendingOutboundCount == 1, "Bob should queue FriendResponse awaiting Alice's ACK.");
+            await trustedPeerBob.AcceptTrustedPeerRequestAsync(profAlice.AuthorId);
+            Assert(trustedPeerBob.IsTrustedPeer(profAlice.AuthorId), "Bob should have Alice as Accepted.");
+            Assert(trustedPeerBob.PendingOutboundCount == 1, "Bob should queue TrustedPeerResponse awaiting Alice's ACK.");
 
-            // 4. Alice comes back online -> retry loop delivers FriendResponse, Alice sends FriendPacketAck, Bob clears queue
+            // 4. Alice comes back online -> retry loop delivers TrustedPeerResponse, Alice sends TrustedPeerPacketAck, Bob clears queue
             transAlice.Online = true;
-            for (int i = 0; i < 40 && (!friendAlice.IsFriend(profBob.AuthorId) || friendBob.PendingOutboundCount > 0); i++)
+            for (int i = 0; i < 40 && (!trustedPeerAlice.IsTrustedPeer(profBob.AuthorId) || trustedPeerBob.PendingOutboundCount > 0); i++)
             {
                 await Task.Delay(50);
             }
-            Assert(friendAlice.IsFriend(profBob.AuthorId), "Alice should become Accepted after receiving retried FriendResponse.");
-            Assert(friendBob.PendingOutboundCount == 0, "Bob should clear FriendResponse from pending outbound after receiving FriendPacketAck.");
+            Assert(trustedPeerAlice.IsTrustedPeer(profBob.AuthorId), "Alice should become Accepted after receiving retried TrustedPeerResponse.");
+            Assert(trustedPeerBob.PendingOutboundCount == 0, "Bob should clear TrustedPeerResponse from pending outbound after receiving TrustedPeerPacketAck.");
 
             // 5. 7-day TTL expiration for PendingOutgoing ("pending sent")
             var acctTtl = new AccountService(Path.Combine(tempRoot, "ttl"));
             AccountProfile profTtl = await acctTtl.CreateAccountAsync("TtlUser", null);
             using AccountSession sessTtl = await acctTtl.UnlockAccountAsync(profTtl.AuthorId, null);
-            using var friendTtl = new FriendService(acctTtl, retryInterval: TimeSpan.FromMinutes(30), pendingLifetime: TimeSpan.FromMilliseconds(50));
-            await friendTtl.LoadFromVaultAsync(sessTtl);
-            await friendTtl.SendFriendRequestAsync(profBob.AuthorId, profBob.PublicKeySpkiBase64, "Bob", new NodeId("offline-bob"));
-            Assert(friendTtl.GetOutgoingRequests().Count == 1 && friendTtl.PendingOutboundCount == 1, "PendingOutgoing should exist before TTL.");
+            using var trustedPeerTtl = new TrustedpeerService(acctTtl, retryInterval: TimeSpan.FromMinutes(30), pendingLifetime: TimeSpan.FromMilliseconds(50));
+            await trustedPeerTtl.LoadFromVaultAsync(sessTtl);
+            await trustedPeerTtl.SendTrustedPeerRequestAsync(profBob.AuthorId, profBob.PublicKeySpkiBase64, "Bob", new NodeId("offline-bob"));
+            Assert(trustedPeerTtl.GetOutgoingRequests().Count == 1 && trustedPeerTtl.PendingOutboundCount == 1, "PendingOutgoing should exist before TTL.");
 
             await Task.Delay(90);
-            await friendTtl.FlushPendingOutboundAsync();
-            Assert(friendTtl.GetOutgoingRequests().Count == 0, "PendingOutgoing should expire and disappear after TTL.");
-            Assert(friendTtl.PendingOutboundCount == 0, "Expired outbound packet should be pruned after TTL.");
+            await trustedPeerTtl.FlushPendingOutboundAsync();
+            Assert(trustedPeerTtl.GetOutgoingRequests().Count == 0, "PendingOutgoing should expire and disappear after TTL.");
+            Assert(trustedPeerTtl.PendingOutboundCount == 0, "Expired outbound packet should be pruned after TTL.");
         }
         finally
         {
@@ -1704,9 +1704,9 @@ public static class InfrastructureTests
         }
     }
 
-    private static async Task TestFriendServiceVaultAndPolicyAsync()
+    private static async Task TestTrustedpeerServiceVaultAndPolicyAsync()
     {
-        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_friend_test_{Guid.NewGuid():N}");
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_trustedPeer_test_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
         try
         {
@@ -1716,27 +1716,27 @@ public static class InfrastructureTests
             using AccountSession sessAlice = await accountService.UnlockAccountAsync(profAlice.AuthorId, null);
             using AccountSession sessBob = await accountService.UnlockAccountAsync(profBob.AuthorId, null);
 
-            var aliceFriends = new FriendService(accountService);
-            var bobFriends = new FriendService(accountService);
-            await aliceFriends.LoadFromVaultAsync(sessAlice);
-            await bobFriends.LoadFromVaultAsync(sessBob);
+            var aliceTrustedPeers = new TrustedpeerService(accountService);
+            var bobTrustedPeers = new TrustedpeerService(accountService);
+            await aliceTrustedPeers.LoadFromVaultAsync(sessAlice);
+            await bobTrustedPeers.LoadFromVaultAsync(sessBob);
 
-            string bobLink = bobFriends.CreateFriendLink(sessBob, new NodeId("node-bob"));
-            FriendInvitationData parsed = FriendService.ParseFriendLink(bobLink);
-            Assert(parsed.AuthorId == profBob.AuthorId && parsed.DisplayName == "Bob", "Friend link round-trip mismatch.");
+            string bobLink = bobTrustedPeers.CreateTrustedPeerLink(sessBob, new NodeId("node-bob"));
+            TrustedPeerInvitationData parsed = TrustedpeerService.ParseTrustedPeerLink(bobLink);
+            Assert(parsed.AuthorId == profBob.AuthorId && parsed.DisplayName == "Bob", "Trusted peer link round-trip mismatch.");
 
-            // Alice sends request to Bob (local account on same root -> writes to [TEST-ONLY] test-loopback-friend-inbox)
-            FriendEntry outEntry = await aliceFriends.SendFriendRequestAsync(
+            // Alice sends request to Bob (local account on same root -> writes to [TEST-ONLY] test-loopback-trusted-peer-inbox)
+            TrustedPeerEntry outEntry = await aliceTrustedPeers.SendTrustedPeerRequestAsync(
                 parsed.AuthorId, parsed.PublicKeySpkiBase64, parsed.DisplayName, recipientNodeId: null);
-            Assert(outEntry.Status == FriendStatus.PendingOutgoing, "Expected PendingOutgoing on Alice.");
+            Assert(outEntry.Status == TrustedPeerStatus.PendingOutgoing, "Expected PendingOutgoing on Alice.");
 
             // Bob consumes the [TEST-ONLY] loopback inbox and sees Alice's incoming request
-            await bobFriends.ConsumeTestLoopbackInboxAsync();
-            Assert(bobFriends.GetIncomingRequests().Count == 1, "Expected 1 incoming request on Bob via loopback inbox.");
+            await bobTrustedPeers.ConsumeTestLoopbackInboxAsync();
+            Assert(bobTrustedPeers.GetIncomingRequests().Count == 1, "Expected 1 incoming request on Bob via loopback inbox.");
 
             // Bob accepts
-            await bobFriends.AcceptFriendRequestAsync(profAlice.AuthorId);
-            Assert(bobFriends.IsFriend(profAlice.AuthorId), "Bob should have Alice as friend.");
+            await bobTrustedPeers.AcceptTrustedPeerRequestAsync(profAlice.AuthorId);
+            Assert(bobTrustedPeers.IsTrustedPeer(profAlice.AuthorId), "Bob should have Alice as trusted peer.");
 
             // Test same-daemon DM loopback between Bob and Alice
             var sameDaemonNode = new NodeId("same-daemon-node");
@@ -1763,20 +1763,20 @@ public static class InfrastructureTests
             Assert(aliceGotDm is not null && aliceGotDm.Content == "Hello Alice on same daemon!", "Alice should receive Bob's DM via same-daemon loopback.");
 
             // Test DM policy toggle & vault persistence
-            Assert(bobFriends.IsAuthorAllowedForDm(new AuthorId("stranger")), "By default non-friends should be allowed for DMs.");
-            await bobFriends.SetRestrictDmsToFriendsAsync(true);
-            Assert(!bobFriends.IsAuthorAllowedForDm(new AuthorId("stranger")), "Non-friend should be blocked when RestrictDmsToFriends=true.");
-            Assert(bobFriends.IsAuthorAllowedForDm(profAlice.AuthorId), "Accepted friend should remain allowed.");
+            Assert(bobTrustedPeers.IsAuthorAllowedForDm(new AuthorId("stranger")), "By default untrusted peers should be allowed for DMs.");
+            await bobTrustedPeers.SetRestrictDmsToTrustedPeersAsync(true);
+            Assert(!bobTrustedPeers.IsAuthorAllowedForDm(new AuthorId("stranger")), "Non-trustedPeer should be blocked when RestrictDmsToTrustedPeers=true.");
+            Assert(bobTrustedPeers.IsAuthorAllowedForDm(profAlice.AuthorId), "Accepted trusted peer should remain allowed.");
 
             // Reload from vault and verify persistence
-            var bobReloaded = new FriendService(accountService);
+            var bobReloaded = new TrustedpeerService(accountService);
             await bobReloaded.LoadFromVaultAsync(sessBob);
-            Assert(bobReloaded.IsFriend(profAlice.AuthorId), "Accepted friend should persist in vault.");
-            Assert(bobReloaded.RestrictDmsToFriends, "RestrictDmsToFriends setting should persist in vault.");
+            Assert(bobReloaded.IsTrustedPeer(profAlice.AuthorId), "Accepted trusted peer should persist in vault.");
+            Assert(bobReloaded.RestrictDmsToTrustedPeers, "RestrictDmsToTrustedPeers setting should persist in vault.");
 
-            // Remove friend
-            await bobReloaded.RemoveFriendAsync(profAlice.AuthorId);
-            Assert(!bobReloaded.IsFriend(profAlice.AuthorId), "Friend should be removed.");
+            // Remove trustedPeer
+            await bobReloaded.RemoveTrustedPeerAsync(profAlice.AuthorId);
+            Assert(!bobReloaded.IsTrustedPeer(profAlice.AuthorId), "TrustedPeer should be removed.");
         }
         finally
         {
@@ -1875,8 +1875,8 @@ public static class InfrastructureTests
             var accountService = new AccountService(tempRoot);
             var govService = new GroupGovernanceService(accountService);
             var chatService = new ChatEventService(accountService);
-            var friendService = new FriendService(accountService);
-            var facade = new WhispernetClientFacade(accountService, govService, chatService, friendService);
+            var trustedPeerService = new TrustedpeerService(accountService);
+            var facade = new WhispernetClientFacade(accountService, govService, chatService, trustedPeerService);
 
             var received = new List<WhispernetNotification>();
             facade.NotificationRaised += received.Add;
@@ -1891,8 +1891,8 @@ public static class InfrastructureTests
             string invite = facade.CreateInviteLink(group, preApprove: true);
             Assert(invite.StartsWith("whispernet://invite/", StringComparison.Ordinal), "Expected invite link.");
 
-            string friendLink = facade.CreateFriendLink();
-            Assert(friendLink.StartsWith("whispernet://friend/", StringComparison.Ordinal), "Expected friend link.");
+            string trustedPeerLink = facade.CreateTrustedPeerLink();
+            Assert(trustedPeerLink.StartsWith("whispernet://trustedpeer/", StringComparison.Ordinal), "Expected trusted peer link.");
 
             // Verify 4096-char group message limit
             byte[] roomBytes = Convert.FromHexString(group.GroupId.Value);
@@ -1910,12 +1910,12 @@ public static class InfrastructureTests
             Assert(okMaxEvt.Payload.Length == 4096, "Expected 4096-char group message to succeed.");
 
             facade.NotifyNewMessage("Bob", "Hey!");
-            facade.NotifyFriendRequest(new AuthorId("bob"), "Bob");
+            facade.NotifyTrustedPeerRequest(new AuthorId("bob"), "Bob");
             facade.NotifyGroupJoinRequest(group.GroupId, group.CurrentManifest.Title, new AuthorId("charlie"), "Charlie");
 
             Assert(received.Count == 3, $"Expected 3 notifications, got {received.Count}.");
             Assert(received[0].Kind == NotificationKind.NewMessage, "Expected NewMessage.");
-            Assert(received[1].Kind == NotificationKind.FriendRequest, "Expected FriendRequest.");
+            Assert(received[1].Kind == NotificationKind.TrustedPeerRequest, "Expected TrustedPeerRequest.");
             Assert(received[2].Kind == NotificationKind.GroupJoinRequest, "Expected GroupJoinRequest.");
         }
         finally
@@ -1976,8 +1976,8 @@ public static class InfrastructureTests
             var accountService = new AccountService(tempRoot);
             var govService = new GroupGovernanceService(accountService);
             var chatService = new ChatEventService(accountService);
-            var friendService = new FriendService(accountService);
-            var facade = new WhispernetClientFacade(accountService, govService, chatService, friendService);
+            var trustedPeerService = new TrustedpeerService(accountService);
+            var facade = new WhispernetClientFacade(accountService, govService, chatService, trustedPeerService);
 
             var events = new List<(bool Blocked, int? Bits)>();
             facade.ComposerBlockChanged += (blocked, bits) => events.Add((blocked, bits));
@@ -2059,7 +2059,7 @@ public static class InfrastructureTests
             "Target DAG HeadIds must converge to the newest head.");
     }
 
-    public static async Task TestTwoDaemonsFriendAndGroupSyncAsync()
+    public static async Task TestTwoDaemonsTrustedPeerAndGroupSyncAsync()
     {
         string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_two_daemons_{Guid.NewGuid():N}");
         string dir1 = Path.Combine(tempRoot, "d1");

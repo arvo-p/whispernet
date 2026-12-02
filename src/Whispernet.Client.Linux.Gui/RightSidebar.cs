@@ -132,7 +132,7 @@ public sealed partial class WhispernetGuiWindow
             .HorizontalAlignment(HorizontalAlignment.Stretch)
             .OnClick(() => _ = HandleGuiCopyInviteAsync());
 
-        _rightAddFriendBtn = new Button()
+        _rightAddTrustedPeerBtn = new Button()
             .Content("+ Add Trusted Peer")
             .Background(ColBlurple)
             .Foreground(ColTextHeader)
@@ -141,25 +141,25 @@ public sealed partial class WhispernetGuiWindow
             .CornerRadius(6)
             .Padding(12, 8)
             .HorizontalAlignment(HorizontalAlignment.Stretch)
-            .OnClick(OpenAddFriendModal);
-        _rightAddFriendBtn.IsVisible = false;
+            .OnClick(OpenAddTrustedPeerModal);
+        _rightAddTrustedPeerBtn.IsVisible = false;
 
         _rightDmRestrictBtn = new Button()
-            .Content("Friends-only DMs: OFF")
+            .Content("Trusted-only DMs: OFF")
             .Background(ColButtonGray)
             .Foreground(ColTextBody)
             .FontSize(11)
             .CornerRadius(6)
             .Padding(10, 6)
             .HorizontalAlignment(HorizontalAlignment.Stretch)
-            .OnClick(() => _ = _facade.SetRestrictDmsToFriendsAsync(!_facade.Friends.RestrictDmsToFriends));
+            .OnClick(() => _ = _facade.SetRestrictDmsToTrustedPeersAsync(!_facade.TrustedPeers.RestrictDmsToTrustedPeers));
         _rightDmRestrictBtn.IsVisible = false;
 
         var membersBottomActions = new StackPanel()
             .Vertical()
             .Spacing(8)
             .Margin(0, 10, 0, 0)
-            .Children(_preApproveRow, _rightInviteBtn, _rightDmRestrictBtn, _rightAddFriendBtn)
+            .Children(_preApproveRow, _rightInviteBtn, _rightDmRestrictBtn, _rightAddTrustedPeerBtn)
             .DockBottom();
 
         _rightMembersSectionTitleLabel = new Label()

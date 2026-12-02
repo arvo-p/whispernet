@@ -17,3 +17,4 @@
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Transport.Iroh/bin/Debug/net10.0/runtimes/linux-x64/native/libiroh_bindgen.so
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Transport.Iroh/bin/Debug/net10.0/N0.IrohNet.dll
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Transport.Iroh/bin/Debug/net10.0/N0.IrohNet.pdb
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Transport.Iroh/bin/Debug/net10.0/runtimes/win-x64/native/iroh_bindgen.dll

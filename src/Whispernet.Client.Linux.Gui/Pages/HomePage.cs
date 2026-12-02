@@ -8,7 +8,7 @@ namespace Whispernet.Client.Linux.Gui;
 public sealed partial class WhispernetGuiWindow
 {
     // =========================================================================
-    // HOME PAGE (Direct Messages & Friends)
+    // HOME PAGE (Direct Messages & TrustedPeers)
     // =========================================================================
 
     private void RebuildHomeChannelSidebar(
@@ -210,7 +210,7 @@ public sealed partial class WhispernetGuiWindow
 
     private void RebuildHomeRightSidebar(IReadOnlyList<GuiPeerStatus> recentPeers)
     {
-        _rightHeaderTitleLabel?.Text("FRIENDLY PEERS");
+        _rightHeaderTitleLabel?.Text("TRUSTED PEERS");
         if (_rightTabsRow is not null)
         {
             _rightTabsRow.IsVisible = true;
@@ -218,9 +218,9 @@ public sealed partial class WhispernetGuiWindow
         _rightMembersSectionTitleLabel?.Text("TRUSTED PEERS");
         _rightPendingSectionTitleLabel?.Text("PENDING TRUST REQUESTS");
 
-        IReadOnlyList<FriendEntry> incomingFriends = _facade.Friends.GetIncomingRequests();
-        IReadOnlyList<FriendEntry> outgoingFriends = _facade.Friends.GetOutgoingRequests();
-        int pendingCount = incomingFriends.Count;
+        IReadOnlyList<TrustedPeerEntry> incomingTrustedPeers = _facade.TrustedPeers.GetIncomingRequests();
+        IReadOnlyList<TrustedPeerEntry> outgoingTrustedPeers = _facade.TrustedPeers.GetOutgoingRequests();
+        int pendingCount = incomingTrustedPeers.Count;
 
         if (_rightTabPendingBtn is not null)
         {
@@ -250,13 +250,13 @@ public sealed partial class WhispernetGuiWindow
         {
             _rightInviteBtn.IsVisible = false;
         }
-        if (_rightAddFriendBtn is not null)
+        if (_rightAddTrustedPeerBtn is not null)
         {
-            _rightAddFriendBtn.IsVisible = true;
+            _rightAddTrustedPeerBtn.IsVisible = true;
         }
         if (_rightDmRestrictBtn is not null)
         {
-            bool restrict = _facade.Friends.RestrictDmsToFriends;
+            bool restrict = _facade.TrustedPeers.RestrictDmsToTrustedPeers;
             _rightDmRestrictBtn.IsVisible = true;
             _rightDmRestrictBtn
                 .Content(restrict ? "Trusted-only DMs: ON" : "Trusted-only DMs: OFF")
@@ -270,13 +270,13 @@ public sealed partial class WhispernetGuiWindow
         if (_pendingListStack is not null)
         {
             _pendingListStack.Clear();
-            if (incomingFriends.Count == 0)
+            if (incomingTrustedPeers.Count == 0)
             {
                 _pendingListStack.Add(new Label().Text("No incoming trust requests.").FontSize(12).Foreground(ColTextMuted));
             }
             else
             {
-                foreach (FriendEntry req in incomingFriends)
+                foreach (TrustedPeerEntry req in incomingTrustedPeers)
                 {
                     AuthorId reqId = req.PeerAuthorId;
                     string reqName = req.DisplayName;
@@ -303,7 +303,7 @@ public sealed partial class WhispernetGuiWindow
                                                     .Bold()
                                                     .CornerRadius(4)
                                                     .Padding(8, 3)
-                                                    .OnClick(() => _ = _facade.AcceptFriendRequestAsync(reqId)),
+                                                    .OnClick(() => _ = _facade.AcceptTrustedPeerRequestAsync(reqId)),
                                                 new Button()
                                                     .Content("Reject")
                                                     .Background(ColRed)
@@ -311,7 +311,7 @@ public sealed partial class WhispernetGuiWindow
                                                     .FontSize(11)
                                                     .CornerRadius(4)
                                                     .Padding(8, 3)
-                                                    .OnClick(() => _ = _facade.RejectFriendRequestAsync(reqId))
+                                                    .OnClick(() => _ = _facade.RejectTrustedPeerRequestAsync(reqId))
                                             )
                                     )
                             )
@@ -323,11 +323,11 @@ public sealed partial class WhispernetGuiWindow
         if (_membersListStack is not null)
         {
             _membersListStack.Clear();
-            IReadOnlyList<FriendEntry> accepted = _facade.Friends.GetAcceptedFriends();
-            if (outgoingFriends.Count > 0)
+            IReadOnlyList<TrustedPeerEntry> accepted = _facade.TrustedPeers.GetAcceptedTrustedPeers();
+            if (outgoingTrustedPeers.Count > 0)
             {
-                _membersListStack.Add(new Label().Text($"PENDING SENT ({outgoingFriends.Count})").FontSize(10).Bold().Foreground(ColTextMuted));
-                foreach (FriendEntry outReq in outgoingFriends)
+                _membersListStack.Add(new Label().Text($"PENDING SENT ({outgoingTrustedPeers.Count})").FontSize(10).Bold().Foreground(ColTextMuted));
+                foreach (TrustedPeerEntry outReq in outgoingTrustedPeers)
                 {
                     _membersListStack.Add(
                         new Label()
@@ -338,21 +338,21 @@ public sealed partial class WhispernetGuiWindow
                 }
             }
 
-            if (accepted.Count == 0 && outgoingFriends.Count == 0)
+            if (accepted.Count == 0 && outgoingTrustedPeers.Count == 0)
             {
                 _membersListStack.Add(new Label().Text("No trusted peers yet. Click '+ Add Trusted Peer' below.").FontSize(12).Foreground(ColTextMuted).TextWrapping(TextWrapping.Wrap));
             }
             else if (accepted.Count > 0)
             {
-                if (outgoingFriends.Count > 0)
+                if (outgoingTrustedPeers.Count > 0)
                 {
                     _membersListStack.Add(new Label().Text($"TRUSTED PEERS ({accepted.Count})").FontSize(10).Bold().Foreground(ColTextMuted));
                 }
-                foreach (FriendEntry friend in accepted)
+                foreach (TrustedPeerEntry trustedPeer in accepted)
                 {
-                    AuthorId capturedId = friend.PeerAuthorId;
-                    string capturedName = friend.DisplayName;
-                    bool isOnline = friend.LastKnownNodeId is NodeId nid && recentPeers.Any(p => p.NodeId == nid);
+                    AuthorId capturedId = trustedPeer.PeerAuthorId;
+                    string capturedName = trustedPeer.DisplayName;
+                    bool isOnline = trustedPeer.LastKnownNodeId is NodeId nid && recentPeers.Any(p => p.NodeId == nid);
                     string statusDot = isOnline ? "● " : "○ ";
 
                     _membersListStack.Add(
@@ -381,14 +381,14 @@ public sealed partial class WhispernetGuiWindow
                                     .Padding(7, 6)
                                     .ToolTip($"Remove {capturedName} from trusted peers")
                                     .OnClick(() => OpenConfirmModal(
-                                        "Remove Friend?",
+                                        "Remove Trusted Peer?",
                                         $"Are you sure you want to remove '{capturedName}' from your trusted peers list?",
                                         "Remove",
                                         ColRed,
                                         () =>
                                         {
                                             CloseGroupModal();
-                                            _ = _facade.RemoveFriendAsync(capturedId);
+                                            _ = _facade.RemoveTrustedPeerAsync(capturedId);
                                         }))
                                     .Column(1)
                             )

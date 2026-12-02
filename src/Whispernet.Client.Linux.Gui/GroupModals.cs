@@ -160,34 +160,34 @@ public sealed partial class WhispernetGuiWindow
                     })
             );
 
-            FriendStatus fStatus = _facade.Friends.GetStatus(memberId);
-            if (fStatus == FriendStatus.Accepted)
+            TrustedPeerStatus fStatus = _facade.TrustedPeers.GetStatus(memberId);
+            if (fStatus == TrustedPeerStatus.Accepted)
             {
                 actionsRow.Add(
                     new Button()
-                        .Content("Remove Friend")
+                        .Content("Remove Trusted Peer")
                         .Background(ColRed)
                         .Foreground(ColTextHeader)
                         .FontSize(11)
                         .CornerRadius(5)
                         .Padding(10, 5)
                         .OnClick(() => OpenConfirmModal(
-                            "Remove Friend?",
-                            $"Remove '{displayName}' from your friends?",
+                            "Remove Trusted Peer?",
+                            $"Remove '{displayName}' from your trusted peers?",
                             "Remove",
                             ColRed,
                             () =>
                             {
                                 CloseGroupModal();
-                                _ = _facade.RemoveFriendAsync(memberId);
+                                _ = _facade.RemoveTrustedPeerAsync(memberId);
                             }))
                 );
             }
-            else if (fStatus == FriendStatus.PendingIncoming)
+            else if (fStatus == TrustedPeerStatus.PendingIncoming)
             {
                 actionsRow.Add(
                     new Button()
-                        .Content("Accept Friend")
+                        .Content("Accept Trusted Peer")
                         .Background(ColGreen)
                         .Foreground(ColTextHeader)
                         .FontSize(11)
@@ -197,11 +197,11 @@ public sealed partial class WhispernetGuiWindow
                         .OnClick(() =>
                         {
                             CloseGroupModal();
-                            _ = _facade.AcceptFriendRequestAsync(memberId);
+                            _ = _facade.AcceptTrustedPeerRequestAsync(memberId);
                         })
                 );
             }
-            else if (fStatus == FriendStatus.PendingOutgoing)
+            else if (fStatus == TrustedPeerStatus.PendingOutgoing)
             {
                 actionsRow.Add(
                     new Button()
@@ -239,12 +239,12 @@ public sealed partial class WhispernetGuiWindow
                             }
                             if (!string.IsNullOrWhiteSpace(targetSpki))
                             {
-                                _ = _facade.SendFriendRequestAsync(memberId, targetSpki, displayName, nodeId);
-                                SetStatus($"Sent friend request to {displayName}.");
+                                _ = _facade.SendTrustedPeerRequestAsync(memberId, targetSpki, displayName, nodeId);
+                                SetStatus($"Sent trust request to {displayName}.");
                             }
                             else
                             {
-                                SetStatus($"Missing public key for {displayName}. Use a whispernet://friend/... link instead.");
+                                SetStatus($"Missing public key for {displayName}. Use a whispernet://trustedpeer/... link instead.");
                             }
                             CloseGroupModal();
                         })
@@ -320,7 +320,7 @@ public sealed partial class WhispernetGuiWindow
         _groupModalCardHost.Content(body);
     }
 
-    private void OpenAddFriendModal()
+    private void OpenAddTrustedPeerModal()
     {
         if (_groupModalCardHost is null || _groupModalOverlay is null)
         {
@@ -328,11 +328,11 @@ public sealed partial class WhispernetGuiWindow
         }
 
         string myLink = _activeSession is not null && _transport is not null
-            ? _facade.CreateFriendLink()
-            : "Unlock account & start mesh to generate your friend link.";
+            ? _facade.CreateTrustedPeerLink()
+            : "Unlock account & start mesh to generate your trusted peer link.";
 
         var linkBox = new TextBox()
-            .Placeholder("Paste whispernet://friend/... link")
+            .Placeholder("Paste whispernet://trustedpeer/... link")
             .Background(ColServerRail)
             .Foreground(ColTextHeader)
             .FontSize(12);
@@ -348,14 +348,14 @@ public sealed partial class WhispernetGuiWindow
             .Spacing(10)
             .Children(
                 new Label().Text("Add Trusted Peer").FontSize(18).Bold().Foreground(ColTextHeader),
-                new Label().Text("YOUR FRIEND LINK").FontSize(10).Bold().Foreground(ColTextMuted),
+                new Label().Text("YOUR TRUSTED PEER LINK").FontSize(10).Bold().Foreground(ColTextMuted),
                 new Border()
                     .Background(ColCardBg)
                     .CornerRadius(6)
                     .Padding(8, 6)
                     .Child(new Label().Text(myLink).FontSize(11).Foreground(ColTextBody).TextWrapping(TextWrapping.Wrap)),
                 new Button()
-                    .Content("Copy My Friend Link")
+                    .Content("Copy My Trusted Peer Link")
                     .Background(ColButtonGray)
                     .Foreground(ColTextHeader)
                     .FontSize(11)
@@ -364,7 +364,7 @@ public sealed partial class WhispernetGuiWindow
                     .OnClick(() =>
                     {
                         TryCopyToClipboard(myLink);
-                        SetStatus("Copied your whispernet://friend/... link to clipboard.");
+                        SetStatus("Copied your whispernet://trustedpeer/... link to clipboard.");
                     }),
                 new Label().Text("SEND TRUST REQUEST BY LINK").FontSize(10).Bold().Foreground(ColTextMuted),
                 linkBox,
@@ -385,8 +385,8 @@ public sealed partial class WhispernetGuiWindow
                             {
                                 try
                                 {
-                                    FriendEntry sent = await _facade.SendFriendRequestByLinkAsync(linkBox.Text ?? string.Empty).ConfigureAwait(false);
-                                    SetStatus($"Sent friend request to {sent.DisplayName}.");
+                                    TrustedPeerEntry sent = await _facade.SendTrustedPeerRequestByLinkAsync(linkBox.Text ?? string.Empty).ConfigureAwait(false);
+                                    SetStatus($"Sent trust request to {sent.DisplayName}.");
                                     CloseGroupModal();
                                 }
                                 catch (Exception ex)

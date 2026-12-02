@@ -39,13 +39,13 @@ public enum GroupWirePacketKind
     TypingIndicator = 9,
     DtnBundle = 10,
     DtnTagQuery = 11,
-    FriendRequest = 12,
-    FriendResponse = 13,
-    FriendRemove = 14,
+    TrustedPeerRequest = 12,
+    TrustedPeerResponse = 13,
+    TrustedPeerRemove = 14,
     OrganicAppPayload = 15,
     HashcashChallenge = 16,
-    FriendPacketAck = 17,
-    MutualFriendSync = 18
+    TrustedPeerPacketAck = 17,
+    MutualTrustedPeerSync = 18
 }
 
 public sealed record OrganicAppPacket(
@@ -88,14 +88,14 @@ public sealed record GroupWirePacket(
     TypingIndicatorPacket? TypingIndicator = null,
     DtnBundle? DtnBundle = null,
     DtnTagQuery? DtnTagQuery = null,
-    FriendRequestPacket? FriendRequest = null,
-    FriendResponsePacket? FriendResponse = null,
-    FriendRemovePacket? FriendRemove = null,
+    TrustedPeerRequestPacket? TrustedPeerRequest = null,
+    TrustedPeerResponsePacket? TrustedPeerResponse = null,
+    TrustedPeerRemovePacket? TrustedPeerRemove = null,
     OrganicAppPacket? OrganicApp = null,
     HashcashStamp? Hashcash = null,
     HashcashChallengePacket? HashcashChallenge = null,
-    FriendPacketAck? FriendPacketAck = null,
-    MutualFriendSyncPacket? MutualFriendSync = null);
+    TrustedPeerPacketAck? TrustedPeerPacketAck = null,
+    MutualTrustedPeerSyncPacket? MutualTrustedPeerSync = null);
 
 /// <summary>
 /// Service unifié de messagerie de groupe avec topologie adaptative :
@@ -107,9 +107,9 @@ public sealed class GroupMeshService
 {
     public const byte DagSyncStreamId = 0x02;
     public const byte DirectMessageStreamId = 0x03;
-    public const byte FriendStreamId = 0x04;
+    public const byte TrustedPeerStreamId = 0x04;
     public const int MaxWirePayloadBytes = 2 * 1024 * 1024;
-    public const string FriendMeshConversationId = "__whispernet_organic_friends__";
+    public const string TrustedPeerMeshConversationId = "__whispernet_organic_trusted_peers__";
 
     private readonly IMeshTransport _transport;
     private readonly IPeerCacheRepository? _peerCache;
@@ -129,11 +129,11 @@ public sealed class GroupMeshService
     public event Action<TypingIndicatorPacket>? TypingIndicatorReceived;
     public event Action<DtnBundle>? DtnBundleReceived;
     public event Action<DtnTagQuery>? DtnTagQueryReceived;
-    public event Action<FriendRequestPacket>? FriendRequestReceived;
-    public event Action<FriendResponsePacket>? FriendResponseReceived;
-    public event Action<FriendRemovePacket>? FriendRemoveReceived;
-    public event Action<FriendPacketAck>? FriendPacketAckReceived;
-    public event Action<MutualFriendSyncPacket>? MutualFriendSyncReceived;
+    public event Action<TrustedPeerRequestPacket>? TrustedPeerRequestReceived;
+    public event Action<TrustedPeerResponsePacket>? TrustedPeerResponseReceived;
+    public event Action<TrustedPeerRemovePacket>? TrustedPeerRemoveReceived;
+    public event Action<TrustedPeerPacketAck>? TrustedPeerPacketAckReceived;
+    public event Action<MutualTrustedPeerSyncPacket>? MutualTrustedPeerSyncReceived;
     public event Action<OrganicAppPacket>? OrganicAppPacketReceived;
     public event Action<HashcashChallengePacket>? HashcashChallengeReceived;
     public event Action<string, string>? SpamViolationDetected;
@@ -317,9 +317,9 @@ public sealed class GroupMeshService
         return true;
     }
 
-    public void RegisterOrganicFriendMesh(IEnumerable<NodeId> friendNodes)
+    public void RegisterOrganicTrustedPeerMesh(IEnumerable<NodeId> trustedPeerNodes)
     {
-        RegisterConversation(FriendMeshConversationId, friendNodes);
+        RegisterConversation(TrustedPeerMeshConversationId, trustedPeerNodes);
     }
 
     public async Task<int> BroadcastOrganicAppPayloadAsync(
@@ -328,7 +328,7 @@ public sealed class GroupMeshService
         string payloadJson,
         CancellationToken ct = default)
     {
-        if (!_conversations.TryGetValue(FriendMeshConversationId, out NodeState? nodeState))
+        if (!_conversations.TryGetValue(TrustedPeerMeshConversationId, out NodeState? nodeState))
         {
             return 0;
         }
@@ -344,7 +344,7 @@ public sealed class GroupMeshService
 
         var packet = new GroupWirePacket(
             GroupWirePacketKind.OrganicAppPayload,
-            StreamId: FriendStreamId,
+            StreamId: TrustedPeerStreamId,
             OrganicApp: new OrganicAppPacket(appId, senderAuthorId, payloadJson, DateTimeOffset.UtcNow));
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(packet);
         int delivered = 0;
@@ -367,16 +367,16 @@ public sealed class GroupMeshService
     /// Retourne les cibles de reconnexion pour un groupe : amis en ligne en priorité,
     /// puis repli automatique sur les autres membres admis du salon (non-amis) si 0 ami n'est disponible.
     /// </summary>
-    public IReadOnlyList<NodeId> GetReconnectTargets(GroupId groupId, IEnumerable<NodeId>? onlineFriends = null)
+    public IReadOnlyList<NodeId> GetReconnectTargets(GroupId groupId, IEnumerable<NodeId>? onlineTrustedPeers = null)
     {
-        List<NodeId> friends = onlineFriends?
+        List<NodeId> trustedPeers = onlineTrustedPeers?
             .Where(id => id != _transport.SelfId)
             .Distinct()
             .ToList() ?? new List<NodeId>();
 
-        if (friends.Count > 0)
+        if (trustedPeers.Count > 0)
         {
-            return friends;
+            return trustedPeers;
         }
 
         if (_groupGovernance.TryGetValue(groupId.Value, out GroupGovernanceState? govState))
@@ -828,26 +828,26 @@ public sealed class GroupMeshService
                     DtnTagQueryReceived?.Invoke(packet.DtnTagQuery);
                     return;
 
-                case GroupWirePacketKind.FriendRequest when packet.FriendRequest is not null:
-                    if (!EvaluateInboundRateLimit(packet.FriendRequest.SenderAuthorId.Value, TrafficClass.UnsolicitedRequest, packet.Hashcash, packet.FriendRequest.PacketUuid.ToString("N")).Allowed)
+                case GroupWirePacketKind.TrustedPeerRequest when packet.TrustedPeerRequest is not null:
+                    if (!EvaluateInboundRateLimit(packet.TrustedPeerRequest.SenderAuthorId.Value, TrafficClass.UnsolicitedRequest, packet.Hashcash, packet.TrustedPeerRequest.PacketUuid.ToString("N")).Allowed)
                         return;
-                    FriendRequestReceived?.Invoke(packet.FriendRequest);
+                    TrustedPeerRequestReceived?.Invoke(packet.TrustedPeerRequest);
                     return;
 
-                case GroupWirePacketKind.FriendResponse when packet.FriendResponse is not null:
-                    FriendResponseReceived?.Invoke(packet.FriendResponse);
+                case GroupWirePacketKind.TrustedPeerResponse when packet.TrustedPeerResponse is not null:
+                    TrustedPeerResponseReceived?.Invoke(packet.TrustedPeerResponse);
                     return;
 
-                case GroupWirePacketKind.FriendRemove when packet.FriendRemove is not null:
-                    FriendRemoveReceived?.Invoke(packet.FriendRemove);
+                case GroupWirePacketKind.TrustedPeerRemove when packet.TrustedPeerRemove is not null:
+                    TrustedPeerRemoveReceived?.Invoke(packet.TrustedPeerRemove);
                     return;
 
-                case GroupWirePacketKind.FriendPacketAck when packet.FriendPacketAck is not null:
-                    FriendPacketAckReceived?.Invoke(packet.FriendPacketAck);
+                case GroupWirePacketKind.TrustedPeerPacketAck when packet.TrustedPeerPacketAck is not null:
+                    TrustedPeerPacketAckReceived?.Invoke(packet.TrustedPeerPacketAck);
                     return;
 
-                case GroupWirePacketKind.MutualFriendSync when packet.MutualFriendSync is not null:
-                    MutualFriendSyncReceived?.Invoke(packet.MutualFriendSync);
+                case GroupWirePacketKind.MutualTrustedPeerSync when packet.MutualTrustedPeerSync is not null:
+                    MutualTrustedPeerSyncReceived?.Invoke(packet.MutualTrustedPeerSync);
                     return;
 
                 case GroupWirePacketKind.OrganicAppPayload when packet.OrganicApp is not null:

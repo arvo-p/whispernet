@@ -3,15 +3,15 @@ using Whispernet.Core;
 namespace Whispernet.App.Messaging;
 
 /// <summary>
-/// Developer-friendly high-level facade bridging UI/collaborator code with Whispernet's
-/// low-level cryptography, Causal DAG, CRDT governance, friend mesh, and Iroh QUIC/DTN services.
+/// Developer-trustedPeerly high-level facade bridging UI/collaborator code with Whispernet's
+/// low-level cryptography, Causal DAG, CRDT governance, trustedPeer mesh, and Iroh QUIC/DTN services.
 /// </summary>
 public sealed class WhispernetClientFacade
 {
     private readonly IAccountService _accountService;
     private readonly GroupGovernanceService _govService;
     private readonly ChatEventService _chatEventService;
-    private readonly FriendService _friendService;
+    private readonly TrustedpeerService _trustedPeerService;
 
     private AccountSession? _session;
     private IMeshTransport? _transport;
@@ -31,16 +31,16 @@ public sealed class WhispernetClientFacade
         IAccountService accountService,
         GroupGovernanceService govService,
         ChatEventService chatEventService,
-        FriendService friendService)
+        TrustedpeerService trustedPeerService)
     {
         _accountService = accountService ?? throw new ArgumentNullException(nameof(accountService));
         _govService = govService ?? throw new ArgumentNullException(nameof(govService));
         _chatEventService = chatEventService ?? throw new ArgumentNullException(nameof(chatEventService));
-        _friendService = friendService ?? throw new ArgumentNullException(nameof(friendService));
+        _trustedPeerService = trustedPeerService ?? throw new ArgumentNullException(nameof(trustedPeerService));
     }
 
     public AccountSession? CurrentSession => _session;
-    public IFriendDirectory Friends => _friendService;
+    public ITrustedPeerDirectory TrustedPeers => _trustedPeerService;
 
     public void AttachRuntime(
         AccountSession? session,
@@ -68,7 +68,7 @@ public sealed class WhispernetClientFacade
     {
         AccountSession session = await _accountService.UnlockAccountAsync(authorId, password, ct).ConfigureAwait(false);
         _session = session;
-        await _friendService.LoadFromVaultAsync(session, ct).ConfigureAwait(false);
+        await _trustedPeerService.LoadFromVaultAsync(session, ct).ConfigureAwait(false);
         StatusChanged?.Invoke($"Unlocked account '{session.Profile.Username}'.");
         return session;
     }
@@ -234,20 +234,20 @@ public sealed class WhispernetClientFacade
         => _govService.IgnorePendingMember(groupId, requesterId);
 
     // =========================================================================
-    // 3. FRIEND & DIRECT MESSAGE FUNCTIONS
+    // 3. TRUSTED_PEER & DIRECT MESSAGE FUNCTIONS
     // =========================================================================
 
-    public string CreateFriendLink()
+    public string CreateTrustedPeerLink()
     {
         AccountSession session = RequireSession();
         IMeshTransport transport = RequireTransport();
-        return _friendService.CreateFriendLink(session, transport.SelfId);
+        return _trustedPeerService.CreateTrustedPeerLink(session, transport.SelfId);
     }
 
-    public async Task<FriendEntry> SendFriendRequestByLinkAsync(string friendLink, CancellationToken ct = default)
+    public async Task<TrustedPeerEntry> SendTrustedPeerRequestByLinkAsync(string trustedPeerLink, CancellationToken ct = default)
     {
-        FriendInvitationData data = FriendService.ParseFriendLink(friendLink);
-        return await _friendService.SendFriendRequestAsync(
+        TrustedPeerInvitationData data = TrustedpeerService.ParseTrustedPeerLink(trustedPeerLink);
+        return await _trustedPeerService.SendTrustedPeerRequestAsync(
             data.AuthorId,
             data.PublicKeySpkiBase64,
             data.DisplayName,
@@ -255,25 +255,25 @@ public sealed class WhispernetClientFacade
             ct).ConfigureAwait(false);
     }
 
-    public Task<FriendEntry> SendFriendRequestAsync(
+    public Task<TrustedPeerEntry> SendTrustedPeerRequestAsync(
         AuthorId recipientAuthorId,
         string recipientPublicKeySpkiBase64,
         string recipientDisplayName,
         NodeId? recipientNodeId = null,
         CancellationToken ct = default)
-        => _friendService.SendFriendRequestAsync(recipientAuthorId, recipientPublicKeySpkiBase64, recipientDisplayName, recipientNodeId, ct);
+        => _trustedPeerService.SendTrustedPeerRequestAsync(recipientAuthorId, recipientPublicKeySpkiBase64, recipientDisplayName, recipientNodeId, ct);
 
-    public Task<FriendEntry> AcceptFriendRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
-        => _friendService.AcceptFriendRequestAsync(peerAuthorId, ct);
+    public Task<TrustedPeerEntry> AcceptTrustedPeerRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+        => _trustedPeerService.AcceptTrustedPeerRequestAsync(peerAuthorId, ct);
 
-    public Task<FriendEntry> RejectFriendRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
-        => _friendService.RejectFriendRequestAsync(peerAuthorId, ct);
+    public Task<TrustedPeerEntry> RejectTrustedPeerRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+        => _trustedPeerService.RejectTrustedPeerRequestAsync(peerAuthorId, ct);
 
-    public Task RemoveFriendAsync(AuthorId peerAuthorId, CancellationToken ct = default)
-        => _friendService.RemoveFriendAsync(peerAuthorId, ct);
+    public Task RemoveTrustedPeerAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+        => _trustedPeerService.RemoveTrustedPeerAsync(peerAuthorId, ct);
 
-    public Task SetRestrictDmsToFriendsAsync(bool restrictToFriends, CancellationToken ct = default)
-        => _friendService.SetRestrictDmsToFriendsAsync(restrictToFriends, ct);
+    public Task SetRestrictDmsToTrustedPeersAsync(bool restrictToTrustedPeers, CancellationToken ct = default)
+        => _trustedPeerService.SetRestrictDmsToTrustedPeersAsync(restrictToTrustedPeers, ct);
 
     public async Task<DirectMessageRecord> SendDirectMessageAsync(
         AuthorId recipientAuthorId,
@@ -316,13 +316,13 @@ public sealed class WhispernetClientFacade
         return notif;
     }
 
-    public WhispernetNotification NotifyFriendRequest(AuthorId senderId, string senderName)
+    public WhispernetNotification NotifyTrustedPeerRequest(AuthorId senderId, string senderName)
     {
         var notif = new WhispernetNotification(
             Id: Guid.NewGuid(),
-            Kind: NotificationKind.FriendRequest,
-            Title: "Incoming Friend Request",
-            Body: $"{senderName} wants to add you as a friend.",
+            Kind: NotificationKind.TrustedPeerRequest,
+            Title: "Incoming TrustedPeer Request",
+            Body: $"{senderName} wants to add you as a trusted peer.",
             CreatedAtUtc: DateTimeOffset.UtcNow,
             PeerAuthorId: senderId);
         NotificationRaised?.Invoke(notif);

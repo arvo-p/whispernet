@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Whispernet.Client.Wpf")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+59ea872169d25e20d479095d3633692d311365f3")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+b78b8c8d151bea89a9d3a39afd4818788638983f")]
 [assembly: System.Reflection.AssemblyProductAttribute("Whispernet.Client.Wpf")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Whispernet.Client.Wpf")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

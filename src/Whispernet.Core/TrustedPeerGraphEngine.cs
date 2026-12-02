@@ -3,9 +3,9 @@ using System.Security.Cryptography;
 namespace Whispernet.Core;
 
 /// <summary>
-/// Deterministic, I/O-free state machine validating and applying friend request, accept, reject, and remove transitions.
+/// Deterministic, I/O-free state machine validating and applying trust request, accept, reject, and remove transitions.
 /// </summary>
-public static class FriendGraphEngine
+public static class TrustedPeerGraphEngine
 {
     public static bool TryValidateAuthorSpki(AuthorId expectedAuthorId, string spkiBase64, out byte[] spkiBytes, out string? error)
     {
@@ -63,7 +63,7 @@ public static class FriendGraphEngine
 
         if (!verifySignature(spkiBytes, signableBytes, signature))
         {
-            error = "Invalid cryptographic signature on friend protocol packet.";
+            error = "Invalid cryptographic signature on trusted peer protocol packet.";
             return false;
         }
 
@@ -72,16 +72,16 @@ public static class FriendGraphEngine
     }
 
     public static bool TryApplyIncomingRequest(
-        FriendGraphState state,
-        FriendRequestPacket packet,
+        TrustedPeerGraphState state,
+        TrustedPeerRequestPacket packet,
         GroupGovernanceEngine.SignatureVerifier verifySignature,
         out bool autoAcceptedMutual,
         out string? error)
         => TryApplyIncomingRequest(state, packet, verifySignature, out autoAcceptedMutual, out _, out error);
 
     public static bool TryApplyIncomingRequest(
-        FriendGraphState state,
-        FriendRequestPacket packet,
+        TrustedPeerGraphState state,
+        TrustedPeerRequestPacket packet,
         GroupGovernanceEngine.SignatureVerifier verifySignature,
         out bool autoAcceptedMutual,
         out bool isDuplicateRetry,
@@ -95,13 +95,13 @@ public static class FriendGraphEngine
 
         if (packet.RecipientAuthorId != state.SelfAuthorId)
         {
-            error = "FriendRequestPacket is not addressed to this account.";
+            error = "TrustedPeerRequestPacket is not addressed to this account.";
             return false;
         }
 
         if (packet.SenderAuthorId == state.SelfAuthorId)
         {
-            error = "Cannot send a friend request to self.";
+            error = "Cannot send a trust request to self.";
             return false;
         }
 
@@ -116,10 +116,10 @@ public static class FriendGraphEngine
             return false;
         }
 
-        if (state.Entries.TryGetValue(packet.SenderAuthorId, out FriendEntry? existing))
+        if (state.Entries.TryGetValue(packet.SenderAuthorId, out TrustedPeerEntry? existing))
         {
-            // Simultaneous mutual friend request: promote PendingOutgoing directly to Accepted
-            if (existing.Status == FriendStatus.PendingOutgoing)
+            // Simultaneous mutual trusted peer request: promote PendingOutgoing directly to Accepted
+            if (existing.Status == TrustedPeerStatus.PendingOutgoing)
             {
                 ulong clock = Math.Max(existing.LogicalClock, packet.LogicalClock) + 1;
                 state.MaxLogicalClock = Math.Max(state.MaxLogicalClock, clock);
@@ -128,7 +128,7 @@ public static class FriendGraphEngine
                     PeerPublicKeySpkiBase64 = packet.SenderPublicKeySpkiBase64,
                     DisplayName = string.IsNullOrWhiteSpace(packet.SenderDisplayName) ? existing.DisplayName : packet.SenderDisplayName.Trim(),
                     LastKnownNodeId = packet.SenderNodeId ?? existing.LastKnownNodeId,
-                    Status = FriendStatus.Accepted,
+                    Status = TrustedPeerStatus.Accepted,
                     LogicalClock = clock,
                     UpdatedAtUtc = packet.SentAtUtc
                 };
@@ -137,7 +137,7 @@ public static class FriendGraphEngine
                 return true;
             }
 
-            if (existing.Status == FriendStatus.Accepted)
+            if (existing.Status == TrustedPeerStatus.Accepted)
             {
                 state.Entries[packet.SenderAuthorId] = existing with
                 {
@@ -151,22 +151,22 @@ public static class FriendGraphEngine
             if (packet.LogicalClock <= existing.LogicalClock)
             {
                 if (packet.LogicalClock == existing.LogicalClock &&
-                    existing.Status == FriendStatus.PendingIncoming)
+                    existing.Status == TrustedPeerStatus.PendingIncoming)
                 {
                     isDuplicateRetry = true;
                 }
-                error = $"Stale FriendRequestPacket clock ({packet.LogicalClock} <= {existing.LogicalClock}).";
+                error = $"Stale TrustedPeerRequestPacket clock ({packet.LogicalClock} <= {existing.LogicalClock}).";
                 return false;
             }
         }
 
         state.MaxLogicalClock = Math.Max(state.MaxLogicalClock, packet.LogicalClock);
-        state.Entries[packet.SenderAuthorId] = new FriendEntry(
+        state.Entries[packet.SenderAuthorId] = new TrustedPeerEntry(
             PeerAuthorId: packet.SenderAuthorId,
             PeerPublicKeySpkiBase64: packet.SenderPublicKeySpkiBase64,
             DisplayName: string.IsNullOrWhiteSpace(packet.SenderDisplayName) ? packet.SenderAuthorId.Value : packet.SenderDisplayName.Trim(),
             LastKnownNodeId: packet.SenderNodeId,
-            Status: FriendStatus.PendingIncoming,
+            Status: TrustedPeerStatus.PendingIncoming,
             LogicalClock: packet.LogicalClock,
             UpdatedAtUtc: packet.SentAtUtc);
 
@@ -175,15 +175,15 @@ public static class FriendGraphEngine
     }
 
     public static bool TryApplyIncomingResponse(
-        FriendGraphState state,
-        FriendResponsePacket packet,
+        TrustedPeerGraphState state,
+        TrustedPeerResponsePacket packet,
         GroupGovernanceEngine.SignatureVerifier verifySignature,
         out string? error)
         => TryApplyIncomingResponse(state, packet, verifySignature, out _, out error);
 
     public static bool TryApplyIncomingResponse(
-        FriendGraphState state,
-        FriendResponsePacket packet,
+        TrustedPeerGraphState state,
+        TrustedPeerResponsePacket packet,
         GroupGovernanceEngine.SignatureVerifier verifySignature,
         out bool isDuplicateRetry,
         out string? error)
@@ -195,7 +195,7 @@ public static class FriendGraphEngine
 
         if (packet.RecipientAuthorId != state.SelfAuthorId)
         {
-            error = "FriendResponsePacket is not addressed to this account.";
+            error = "TrustedPeerResponsePacket is not addressed to this account.";
             return false;
         }
 
@@ -210,21 +210,21 @@ public static class FriendGraphEngine
             return false;
         }
 
-        if (state.Entries.TryGetValue(packet.SenderAuthorId, out FriendEntry? existing) &&
+        if (state.Entries.TryGetValue(packet.SenderAuthorId, out TrustedPeerEntry? existing) &&
             packet.LogicalClock <= existing.LogicalClock)
         {
-            FriendStatus expectedStatus = packet.Accepted ? FriendStatus.Accepted : FriendStatus.Rejected;
+            TrustedPeerStatus expectedStatus = packet.Accepted ? TrustedPeerStatus.Accepted : TrustedPeerStatus.Rejected;
             if (packet.LogicalClock == existing.LogicalClock && existing.Status == expectedStatus)
             {
                 isDuplicateRetry = true;
             }
-            error = $"Stale FriendResponsePacket clock ({packet.LogicalClock} <= {existing.LogicalClock}).";
+            error = $"Stale TrustedPeerResponsePacket clock ({packet.LogicalClock} <= {existing.LogicalClock}).";
             return false;
         }
 
-        FriendStatus newStatus = packet.Accepted ? FriendStatus.Accepted : FriendStatus.Rejected;
+        TrustedPeerStatus newStatus = packet.Accepted ? TrustedPeerStatus.Accepted : TrustedPeerStatus.Rejected;
         state.MaxLogicalClock = Math.Max(state.MaxLogicalClock, packet.LogicalClock);
-        state.Entries[packet.SenderAuthorId] = new FriendEntry(
+        state.Entries[packet.SenderAuthorId] = new TrustedPeerEntry(
             PeerAuthorId: packet.SenderAuthorId,
             PeerPublicKeySpkiBase64: packet.SenderPublicKeySpkiBase64,
             DisplayName: string.IsNullOrWhiteSpace(packet.SenderDisplayName) ? packet.SenderAuthorId.Value : packet.SenderDisplayName.Trim(),
@@ -238,8 +238,8 @@ public static class FriendGraphEngine
     }
 
     public static bool TryApplyIncomingRemove(
-        FriendGraphState state,
-        FriendRemovePacket packet,
+        TrustedPeerGraphState state,
+        TrustedPeerRemovePacket packet,
         GroupGovernanceEngine.SignatureVerifier verifySignature,
         out string? error)
     {
@@ -249,7 +249,7 @@ public static class FriendGraphEngine
 
         if (packet.RecipientAuthorId != state.SelfAuthorId)
         {
-            error = "FriendRemovePacket is not addressed to this account.";
+            error = "TrustedPeerRemovePacket is not addressed to this account.";
             return false;
         }
 
@@ -264,20 +264,20 @@ public static class FriendGraphEngine
             return false;
         }
 
-        if (state.Entries.TryGetValue(packet.SenderAuthorId, out FriendEntry? existing) &&
+        if (state.Entries.TryGetValue(packet.SenderAuthorId, out TrustedPeerEntry? existing) &&
             packet.LogicalClock <= existing.LogicalClock)
         {
-            error = $"Stale FriendRemovePacket clock ({packet.LogicalClock} <= {existing.LogicalClock}).";
+            error = $"Stale TrustedPeerRemovePacket clock ({packet.LogicalClock} <= {existing.LogicalClock}).";
             return false;
         }
 
         state.MaxLogicalClock = Math.Max(state.MaxLogicalClock, packet.LogicalClock);
-        state.Entries[packet.SenderAuthorId] = new FriendEntry(
+        state.Entries[packet.SenderAuthorId] = new TrustedPeerEntry(
             PeerAuthorId: packet.SenderAuthorId,
             PeerPublicKeySpkiBase64: packet.SenderPublicKeySpkiBase64,
             DisplayName: existing?.DisplayName ?? packet.SenderAuthorId.Value,
             LastKnownNodeId: existing?.LastKnownNodeId,
-            Status: FriendStatus.Removed,
+            Status: TrustedPeerStatus.Removed,
             LogicalClock: packet.LogicalClock,
             UpdatedAtUtc: packet.RemovedAtUtc);
 
@@ -286,8 +286,8 @@ public static class FriendGraphEngine
     }
 
     public static bool TryVerifyAckSignature(
-        FriendGraphState state,
-        FriendPacketAck ack,
+        TrustedPeerGraphState state,
+        TrustedPeerPacketAck ack,
         GroupGovernanceEngine.SignatureVerifier verifySignature,
         out string? error)
     {
@@ -297,7 +297,7 @@ public static class FriendGraphEngine
 
         if (ack.RecipientAuthorId != state.SelfAuthorId)
         {
-            error = "FriendPacketAck is not addressed to this account.";
+            error = "TrustedPeerPacketAck is not addressed to this account.";
             return false;
         }
 
@@ -310,9 +310,9 @@ public static class FriendGraphEngine
             out error);
     }
 
-    public static bool TryVerifyMutualFriendSyncSignature(
-        FriendGraphState state,
-        MutualFriendSyncPacket packet,
+    public static bool TryVerifyMutualTrustedPeerSyncSignature(
+        TrustedPeerGraphState state,
+        MutualTrustedPeerSyncPacket packet,
         GroupGovernanceEngine.SignatureVerifier verifySignature,
         out string? error)
     {
@@ -322,7 +322,7 @@ public static class FriendGraphEngine
 
         if (packet.RecipientAuthorId != state.SelfAuthorId)
         {
-            error = "MutualFriendSyncPacket is not addressed to this account.";
+            error = "MutualTrustedPeerSyncPacket is not addressed to this account.";
             return false;
         }
 
@@ -336,15 +336,15 @@ public static class FriendGraphEngine
     }
 
     public static IReadOnlyList<AuthorId> PruneExpiredPendingOutgoing(
-        FriendGraphState state,
+        TrustedPeerGraphState state,
         DateTimeOffset nowUtc,
         TimeSpan maxAge)
     {
         ArgumentNullException.ThrowIfNull(state);
         var expired = new List<AuthorId>();
-        foreach ((AuthorId peerId, FriendEntry entry) in state.Entries)
+        foreach ((AuthorId peerId, TrustedPeerEntry entry) in state.Entries)
         {
-            if (entry.Status == FriendStatus.PendingOutgoing && nowUtc - entry.UpdatedAtUtc >= maxAge)
+            if (entry.Status == TrustedPeerStatus.PendingOutgoing && nowUtc - entry.UpdatedAtUtc >= maxAge)
             {
                 expired.Add(peerId);
             }
@@ -358,9 +358,9 @@ public static class FriendGraphEngine
         return expired;
     }
 
-    public static ulong NextClock(FriendGraphState state, AuthorId peerAuthorId)
+    public static ulong NextClock(TrustedPeerGraphState state, AuthorId peerAuthorId)
     {
-        ulong peerClock = state.Entries.TryGetValue(peerAuthorId, out FriendEntry? existing)
+        ulong peerClock = state.Entries.TryGetValue(peerAuthorId, out TrustedPeerEntry? existing)
             ? existing.LogicalClock
             : 0;
         ulong next = Math.Max(state.MaxLogicalClock, peerClock) + 1;

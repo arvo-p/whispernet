@@ -116,9 +116,9 @@ public sealed partial class WhispernetGuiWindow
     private readonly IAccountService _accountService;
     private readonly ChatEventService _chatEventService;
     private readonly GroupGovernanceService _govService;
-    private readonly FriendService _friendService;
+    private readonly TrustedpeerService _trustedPeerService;
     private readonly WhispernetClientFacade _facade;
-    private readonly HashSet<AuthorId> _notifiedIncomingFriendIds = new();
+    private readonly HashSet<AuthorId> _notifiedIncomingTrustedPeerIds = new();
     private readonly object _stateLock = new();
 
     private readonly List<GuiChatMessage> _messages = new();
@@ -242,7 +242,7 @@ public sealed partial class WhispernetGuiWindow
     private DockPanel? _rightMembersView;
     private DockPanel? _rightPendingView;
     private Button? _rightInviteBtn;
-    private Button? _rightAddFriendBtn;
+    private Button? _rightAddTrustedPeerBtn;
     private Button? _rightDmRestrictBtn;
     private Grid? _preApproveRow;
     private Border? _preApproveTrack;
@@ -257,8 +257,8 @@ public sealed partial class WhispernetGuiWindow
         _accountService = accountService;
         _chatEventService = new ChatEventService(accountService);
         _govService = new GroupGovernanceService(accountService);
-        _friendService = new FriendService(accountService);
-        _facade = new WhispernetClientFacade(accountService, _govService, _chatEventService, _friendService);
+        _trustedPeerService = new TrustedpeerService(accountService);
+        _facade = new WhispernetClientFacade(accountService, _govService, _chatEventService, _trustedPeerService);
         _facade.NotificationRaised += notif =>
         {
             AddLog(GuiLogTheme.Group, $"[NOTIFY] {notif.Title}: {notif.Body}");
@@ -272,24 +272,24 @@ public sealed partial class WhispernetGuiWindow
             }
             _uiDirty = true;
         };
-        _friendService.FriendsChanged += () =>
+        _trustedPeerService.TrustedPeersChanged += () =>
         {
-            SyncFriendNamesToKnownAuthors();
+            SyncTrustedPeerNamesToKnownAuthors();
             _uiDirty = true;
         };
-        _friendService.FriendRequestsChanged += () =>
+        _trustedPeerService.TrustedPeerRequestsChanged += () =>
         {
-            SyncFriendNamesToKnownAuthors();
-            foreach (FriendEntry req in _friendService.GetIncomingRequests())
+            SyncTrustedPeerNamesToKnownAuthors();
+            foreach (TrustedPeerEntry req in _trustedPeerService.GetIncomingRequests())
             {
-                if (_notifiedIncomingFriendIds.Add(req.PeerAuthorId))
+                if (_notifiedIncomingTrustedPeerIds.Add(req.PeerAuthorId))
                 {
-                    _facade.NotifyFriendRequest(req.PeerAuthorId, req.DisplayName);
+                    _facade.NotifyTrustedPeerRequest(req.PeerAuthorId, req.DisplayName);
                 }
             }
             _uiDirty = true;
         };
-        _friendService.LogEmitted += msg => AddLog(GuiLogTheme.Group, msg);
+        _trustedPeerService.LogEmitted += msg => AddLog(GuiLogTheme.Group, msg);
         _groupTitles[_activeGroupId] = _activeGroupTitle;
 
         AddLog(GuiLogTheme.Group, $"Initialized default room '{_activeGroupTitle}' (#general).");
@@ -424,7 +424,7 @@ public sealed partial class WhispernetGuiWindow
             (DateTimeOffset.UtcNow - _lastTestLoopbackPollUtc) >= TimeSpan.FromSeconds(1))
         {
             _lastTestLoopbackPollUtc = DateTimeOffset.UtcNow;
-            _ = _friendService.ConsumeTestLoopbackInboxAsync();
+            _ = _trustedPeerService.ConsumeTestLoopbackInboxAsync();
             if (_dmService is not null)
             {
                 _ = _dmService.ConsumeTestLoopbackInboxAsync();
@@ -637,7 +637,7 @@ public sealed partial class WhispernetGuiWindow
             _chatInputBox.Placeholder(_facade.IsComposerBlocked
                 ? $"Solving anti-spam Hashcash ({_facade.ActiveHashcashDifficultyBits ?? 0}-bit PoW)..."
                 : (isDaemonConnected
-                    ? "Message or type /command (/account, /group, /channel, /mod, /mesh, /friend)..."
+                    ? "Message or type /command (/account, /group, /channel, /mod, /mesh, /trust)..."
                     : "whispernetd is not running — start the daemon to send messages"));
         }
         if (_sendBtn is not null)
@@ -670,15 +670,15 @@ public sealed partial class WhispernetGuiWindow
         RebuildRightSidebar(activePage, activeGov, session, recentPeers);
     }
 
-    private void SyncFriendNamesToKnownAuthors()
+    private void SyncTrustedPeerNamesToKnownAuthors()
     {
-        IEnumerable<FriendEntry> allEntries = _friendService.GetAcceptedFriends()
-            .Concat(_friendService.GetIncomingRequests())
-            .Concat(_friendService.GetOutgoingRequests());
+        IEnumerable<TrustedPeerEntry> allEntries = _trustedPeerService.GetAcceptedTrustedPeers()
+            .Concat(_trustedPeerService.GetIncomingRequests())
+            .Concat(_trustedPeerService.GetOutgoingRequests());
 
         lock (_stateLock)
         {
-            foreach (FriendEntry entry in allEntries)
+            foreach (TrustedPeerEntry entry in allEntries)
             {
                 if (!string.IsNullOrWhiteSpace(entry.DisplayName) &&
                     entry.DisplayName != entry.PeerAuthorId.Value)
@@ -714,14 +714,14 @@ public sealed partial class WhispernetGuiWindow
 
         var seenIds = new HashSet<AuthorId>();
         var nodeMap = new Dictionary<AuthorId, NodeId>();
-        foreach (FriendEntry friend in _friendService.GetAcceptedFriends())
+        foreach (TrustedPeerEntry trustedPeer in _trustedPeerService.GetAcceptedTrustedPeers())
         {
-            if (friend.PeerAuthorId != session.Profile.AuthorId)
+            if (trustedPeer.PeerAuthorId != session.Profile.AuthorId)
             {
-                seenIds.Add(friend.PeerAuthorId);
-                if (friend.LastKnownNodeId is NodeId fnid)
+                seenIds.Add(trustedPeer.PeerAuthorId);
+                if (trustedPeer.LastKnownNodeId is NodeId fnid)
                 {
-                    nodeMap[friend.PeerAuthorId] = fnid;
+                    nodeMap[trustedPeer.PeerAuthorId] = fnid;
                 }
             }
         }

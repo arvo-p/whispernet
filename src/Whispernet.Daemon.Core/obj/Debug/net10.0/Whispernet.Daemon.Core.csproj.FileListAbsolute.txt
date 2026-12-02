@@ -23,3 +23,4 @@
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Core/obj/Debug/net10.0/refint/Whispernet.Daemon.Core.dll
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Core/obj/Debug/net10.0/Whispernet.Daemon.Core.pdb
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Core/obj/Debug/net10.0/ref/Whispernet.Daemon.Core.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Core/bin/Debug/net10.0/runtimes/win-x64/native/iroh_bindgen.dll

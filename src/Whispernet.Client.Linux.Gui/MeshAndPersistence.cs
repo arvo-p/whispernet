@@ -59,17 +59,17 @@ public sealed partial class WhispernetGuiWindow
             return;
         }
 
-        IReadOnlyList<NodeId> friendNodes = _friendService.GetFriendNodeEndpoints(transport.SelfId);
-        List<NodeId> onlineFriends;
+        IReadOnlyList<NodeId> trustedPeerNodes = _trustedPeerService.GetTrustedPeerNodeEndpoints(transport.SelfId);
+        List<NodeId> onlineTrustedPeers;
         lock (_stateLock)
         {
             DateTimeOffset cutoff = DateTimeOffset.UtcNow.AddMinutes(-15);
-            onlineFriends = friendNodes
+            onlineTrustedPeers = trustedPeerNodes
                 .Where(n => transport.HasActiveConnection(n) ||
                             (_peers.TryGetValue(n, out GuiPeerStatus? st) && st.LastSeenUtc >= cutoff))
                 .ToList();
         }
-        IReadOnlyList<NodeId> targets = mesh.GetReconnectTargets(govState.GroupId, onlineFriends);
+        IReadOnlyList<NodeId> targets = mesh.GetReconnectTargets(govState.GroupId, onlineTrustedPeers);
         if (targets.Count == 0)
         {
             return;
@@ -321,11 +321,11 @@ public sealed partial class WhispernetGuiWindow
                 case "mesh":
                     await HandleMeshCommandAsync(tokens).ConfigureAwait(false);
                     break;
-                case "friend":
-                    await HandleFriendCommandAsync(tokens).ConfigureAwait(false);
+                case "trust":
+                    await HandleTrustedPeerCommandAsync(tokens).ConfigureAwait(false);
                     break;
                 default:
-                    SetStatus($"Unknown command '/{cmd}'. Supported: /account, /group, /channel, /mod, /mesh, /friend");
+                    SetStatus($"Unknown command '/{cmd}'. Supported: /account, /group, /channel, /mod, /mesh, /trust");
                     break;
             }
         }
@@ -828,25 +828,25 @@ public sealed partial class WhispernetGuiWindow
                     maxMessages: req.MaxMessages,
                     sinceTimestampMs: req.SinceTimestampMs);
             };
-            _directMesh.FriendRequestReceived += pkt =>
+            _directMesh.TrustedPeerRequestReceived += pkt =>
             {
                 if (pkt.SenderNodeId is NodeId senderNode)
                 {
                     RecordPeerSeen(senderNode);
                 }
-                _ = _friendService.HandleIncomingFriendRequestAsync(pkt);
+                _ = _trustedPeerService.HandleIncomingTrustedPeerRequestAsync(pkt);
             };
-            _directMesh.FriendResponseReceived += pkt =>
+            _directMesh.TrustedPeerResponseReceived += pkt =>
             {
                 if (pkt.SenderNodeId is NodeId senderNode)
                 {
                     RecordPeerSeen(senderNode);
                 }
-                _ = _friendService.HandleIncomingFriendResponseAsync(pkt);
+                _ = _trustedPeerService.HandleIncomingTrustedPeerResponseAsync(pkt);
             };
-            _directMesh.FriendRemoveReceived += pkt => _ = _friendService.HandleIncomingFriendRemoveAsync(pkt);
-            _directMesh.FriendPacketAckReceived += pkt => _ = _friendService.HandleIncomingFriendPacketAckAsync(pkt);
-            _directMesh.MutualFriendSyncReceived += pkt => _ = _friendService.HandleIncomingMutualFriendSyncAsync(pkt);
+            _directMesh.TrustedPeerRemoveReceived += pkt => _ = _trustedPeerService.HandleIncomingTrustedPeerRemoveAsync(pkt);
+            _directMesh.TrustedPeerPacketAckReceived += pkt => _ = _trustedPeerService.HandleIncomingTrustedPeerPacketAckAsync(pkt);
+            _directMesh.MutualTrustedPeerSyncReceived += pkt => _ = _trustedPeerService.HandleIncomingMutualTrustedPeerSyncAsync(pkt);
             _directMesh.DagSyncBatchReceived += batch =>
             {
                 if (batch.SenderNodeId is NodeId senderNode)
@@ -967,9 +967,9 @@ public sealed partial class WhispernetGuiWindow
                 AddLog(GuiLogTheme.Mesh, $"Iroh endpoint bound: SelfId={_transport.SelfId}");
             }
             await EnsureDirectMessagingInitializedAsync().ConfigureAwait(false);
-            _friendService.AttachMesh(_transport, _directMesh, _dmService);
+            _trustedPeerService.AttachMesh(_transport, _directMesh, _dmService);
             _facade.AttachRuntime(_activeSession, _transport, _directMesh, _dmService);
-            _ = _friendService.FlushPendingOutboundAsync();
+            _ = _trustedPeerService.FlushPendingOutboundAsync();
         }
         else if (sub == "stop")
         {
@@ -1123,8 +1123,8 @@ public sealed partial class WhispernetGuiWindow
         }
         _uiDirty = true;
         _dmService?.RecordPeerActivity(null, nodeId, seenAtUtc);
-        _ = _friendService.FlushPendingOutboundAsync(nodeId);
-        _ = _friendService.SyncMutualFriendsIfDueAsync(nodeId);
+        _ = _trustedPeerService.FlushPendingOutboundAsync(nodeId);
+        _ = _trustedPeerService.SyncMutualTrustedPeersIfDueAsync(nodeId);
     }
 
     private void AddSystemChatMessage(string groupId, string authorName, string content)
@@ -1405,11 +1405,11 @@ public sealed partial class WhispernetGuiWindow
         return args;
     }
 
-    private async Task HandleFriendCommandAsync(List<string> tokens)
+    private async Task HandleTrustedPeerCommandAsync(List<string> tokens)
     {
         if (tokens.Count < 2)
         {
-            SetStatus("Usage: /friend <link | add <whispernet://friend/...> | accept <id> | reject <id> | remove <id> | restrict <on|off>>");
+            SetStatus("Usage: /trust <link | add <whispernet://trustedpeer/...> | accept <id> | reject <id> | remove <id> | restrict <on|off>>");
             return;
         }
 
@@ -1421,21 +1421,21 @@ public sealed partial class WhispernetGuiWindow
                 SetStatus("Unlock an account and start the mesh first.");
                 return;
             }
-            string link = _friendService.CreateFriendLink(_activeSession, _transport.SelfId);
+            string link = _trustedPeerService.CreateTrustedPeerLink(_activeSession, _transport.SelfId);
             bool copied = TryCopyToClipboard(link);
-            SetStatus(copied ? "Copied your whispernet://friend/... link to clipboard." : link);
+            SetStatus(copied ? "Copied your whispernet://trustedpeer/... link to clipboard." : link);
             return;
         }
 
         if (sub == "add" && tokens.Count >= 3)
         {
-            FriendInvitationData data = FriendService.ParseFriendLink(tokens[2]);
-            await _friendService.SendFriendRequestAsync(
+            TrustedPeerInvitationData data = TrustedpeerService.ParseTrustedPeerLink(tokens[2]);
+            await _trustedPeerService.SendTrustedPeerRequestAsync(
                 data.AuthorId,
                 data.PublicKeySpkiBase64,
                 data.DisplayName,
                 data.BootstrapNodeId).ConfigureAwait(false);
-            SetStatus($"Sent friend request to {data.DisplayName}.");
+            SetStatus($"Sent trust request to {data.DisplayName}.");
             return;
         }
 
@@ -1443,40 +1443,40 @@ public sealed partial class WhispernetGuiWindow
         {
             bool restrict = tokens[2].Equals("on", StringComparison.OrdinalIgnoreCase) ||
                             tokens[2].Equals("true", StringComparison.OrdinalIgnoreCase);
-            await _friendService.SetRestrictDmsToFriendsAsync(restrict).ConfigureAwait(false);
-            SetStatus($"Friends-only DMs: {(restrict ? "ON" : "OFF")}.");
+            await _trustedPeerService.SetRestrictDmsToTrustedPeersAsync(restrict).ConfigureAwait(false);
+            SetStatus($"Trusted-only DMs: {(restrict ? "ON" : "OFF")}.");
             return;
         }
 
         if (tokens.Count >= 3 && sub is "accept" or "reject" or "remove")
         {
             string q = tokens[2];
-            IReadOnlyList<FriendEntry> pool = sub == "remove"
-                ? _friendService.GetAcceptedFriends()
-                : _friendService.GetIncomingRequests();
-            FriendEntry? target = pool.FirstOrDefault(e =>
+            IReadOnlyList<TrustedPeerEntry> pool = sub == "remove"
+                ? _trustedPeerService.GetAcceptedTrustedPeers()
+                : _trustedPeerService.GetIncomingRequests();
+            TrustedPeerEntry? target = pool.FirstOrDefault(e =>
                 e.PeerAuthorId.Value.StartsWith(q, StringComparison.OrdinalIgnoreCase) ||
                 e.DisplayName.Equals(q, StringComparison.OrdinalIgnoreCase));
             if (target is null)
             {
-                SetStatus($"No matching friend/request for '{q}'.");
+                SetStatus($"No matching trusted peer/request for '{q}'.");
                 return;
             }
 
             if (sub == "accept")
             {
-                await _friendService.AcceptFriendRequestAsync(target.PeerAuthorId).ConfigureAwait(false);
-                SetStatus($"Accepted friend request from {target.DisplayName}.");
+                await _trustedPeerService.AcceptTrustedPeerRequestAsync(target.PeerAuthorId).ConfigureAwait(false);
+                SetStatus($"Accepted trust request from {target.DisplayName}.");
             }
             else if (sub == "reject")
             {
-                await _friendService.RejectFriendRequestAsync(target.PeerAuthorId).ConfigureAwait(false);
-                SetStatus($"Rejected friend request from {target.DisplayName}.");
+                await _trustedPeerService.RejectTrustedPeerRequestAsync(target.PeerAuthorId).ConfigureAwait(false);
+                SetStatus($"Rejected trust request from {target.DisplayName}.");
             }
             else
             {
-                await _friendService.RemoveFriendAsync(target.PeerAuthorId).ConfigureAwait(false);
-                SetStatus($"Removed {target.DisplayName} from friends.");
+                await _trustedPeerService.RemoveTrustedPeerAsync(target.PeerAuthorId).ConfigureAwait(false);
+                SetStatus($"Removed {target.DisplayName} from trusted peers.");
             }
         }
     }

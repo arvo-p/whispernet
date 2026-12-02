@@ -4,23 +4,23 @@ using Whispernet.Core;
 namespace Whispernet.App.Messaging;
 
 /// <summary>
-/// Application-agnostic friend directory and organic mesh provider (used by Whispernet GUI, DMs, and future apps such as App.Feed).
+/// Application-agnostic trustedPeer directory and organic mesh provider (used by Whispernet GUI, DMs, and future apps such as App.Feed).
 /// </summary>
-public interface IFriendDirectory
+public interface ITrustedPeerDirectory
 {
-    bool RestrictDmsToFriends { get; }
-    bool IsFriend(AuthorId peerAuthorId);
-    FriendStatus GetStatus(AuthorId peerAuthorId);
-    IReadOnlyList<FriendEntry> GetAcceptedFriends();
-    IReadOnlyList<FriendEntry> GetIncomingRequests();
-    IReadOnlyList<FriendEntry> GetOutgoingRequests();
-    IReadOnlyList<NodeId> GetFriendNodeEndpoints(NodeId selfNodeId);
+    bool RestrictDmsToTrustedPeers { get; }
+    bool IsTrustedPeer(AuthorId peerAuthorId);
+    TrustedPeerStatus GetStatus(AuthorId peerAuthorId);
+    IReadOnlyList<TrustedPeerEntry> GetAcceptedTrustedPeers();
+    IReadOnlyList<TrustedPeerEntry> GetIncomingRequests();
+    IReadOnlyList<TrustedPeerEntry> GetOutgoingRequests();
+    IReadOnlyList<NodeId> GetTrustedPeerNodeEndpoints(NodeId selfNodeId);
 
-    event Action? FriendsChanged;
-    event Action? FriendRequestsChanged;
+    event Action? TrustedPeersChanged;
+    event Action? TrustedPeerRequestsChanged;
 }
 
-public sealed record PendingOutboundFriendPacket(
+public sealed record PendingOutboundTrustedPeerPacket(
     AuthorId RecipientAuthorId,
     NodeId? TargetNodeId,
     GroupWirePacket Packet,
@@ -29,25 +29,25 @@ public sealed record PendingOutboundFriendPacket(
     DateTimeOffset? LastAttemptAtUtc = null,
     DateTimeOffset? ExpiresAtUtc = null);
 
-public sealed record MutualFriendPeerState(
+public sealed record MutualTrustedPeerPeerState(
     DateTimeOffset LastSyncedUtc,
-    IReadOnlyList<AuthorId> MutualFriendIds);
+    IReadOnlyList<AuthorId> MutualTrustedPeerIds);
 
-public sealed record PersistedFriendVault(
+public sealed record PersistedTrustedPeerVault(
     ulong MaxLogicalClock,
-    bool RestrictDmsToFriends,
-    IReadOnlyList<FriendEntry> Entries,
-    IReadOnlyList<PendingOutboundFriendPacket>? PendingOutbound = null,
-    IReadOnlyDictionary<string, MutualFriendPeerState>? MutualFriendSyncState = null);
+    bool RestrictDmsToTrustedPeers,
+    IReadOnlyList<TrustedPeerEntry> Entries,
+    IReadOnlyList<PendingOutboundTrustedPeerPacket>? PendingOutbound = null,
+    IReadOnlyDictionary<string, MutualTrustedPeerPeerState>? MutualTrustedPeerSyncState = null);
 
 /// <summary>
-/// Manages persistent friend state, signed friend request/accept/reject/remove protocol,
-/// out-of-band <c>whispernet://friend/...</c> links, and organic friend mesh synchronization.
+/// Manages persistent trustedPeer state, signed trust request/accept/reject/remove protocol,
+/// out-of-band <c>whispernet://trustedpeer/...</c> links, and organic trustedPeer mesh synchronization.
 /// </summary>
-public sealed class FriendService : IFriendDirectory, IDisposable
+public sealed class TrustedpeerService : ITrustedPeerDirectory, IDisposable
 {
-    public const string FriendVaultRelativePath = "friends.json";
-    private const string FriendLinkPrefix = "whispernet://friend/";
+    public const string TrustedPeerVaultRelativePath = "trusted_peers.json";
+    private const string TrustedPeerLinkPrefix = "whispernet://trustedpeer/";
     public static readonly TimeSpan DefaultRetryInterval = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan DefaultPendingLifetime = TimeSpan.FromDays(7);
     public static readonly TimeSpan DefaultMutualSyncInterval = TimeSpan.FromHours(24);
@@ -64,24 +64,24 @@ public sealed class FriendService : IFriendDirectory, IDisposable
     private readonly TimeSpan _retryInterval;
     private readonly TimeSpan _pendingLifetime;
     private readonly object _sync = new();
-    private readonly List<PendingOutboundFriendPacket> _pendingOutbound = new();
-    private readonly Dictionary<AuthorId, MutualFriendPeerState> _mutualSyncByPeer = new();
+    private readonly List<PendingOutboundTrustedPeerPacket> _pendingOutbound = new();
+    private readonly Dictionary<AuthorId, MutualTrustedPeerPeerState> _mutualSyncByPeer = new();
 
-    private FriendGraphState? _state;
+    private TrustedPeerGraphState? _state;
     private AccountSession? _session;
     private IMeshTransport? _transport;
     private GroupMeshService? _meshService;
     private DirectMessagingService? _dmService;
-    private bool _restrictDmsToFriends;
+    private bool _restrictDmsToTrustedPeers;
     private CancellationTokenSource? _retryLoopCts;
 
-    public bool RestrictDmsToFriends
+    public bool RestrictDmsToTrustedPeers
     {
         get
         {
             lock (_sync)
             {
-                return _restrictDmsToFriends;
+                return _restrictDmsToTrustedPeers;
             }
         }
     }
@@ -97,11 +97,11 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         }
     }
 
-    public event Action? FriendsChanged;
-    public event Action? FriendRequestsChanged;
+    public event Action? TrustedPeersChanged;
+    public event Action? TrustedPeerRequestsChanged;
     public event Action<string>? LogEmitted;
 
-    public FriendService(
+    public TrustedpeerService(
         IAccountService accountService,
         TimeSpan? retryInterval = null,
         TimeSpan? pendingLifetime = null)
@@ -126,8 +126,8 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             if (_dmService is not null)
             {
                 _dmService.IsPeerAllowedForDm = IsAuthorAllowedForDm;
-                _dmService.AcceptedFriendsProvider = GetAcceptedFriends;
-                _dmService.MutualFriendsProvider = GetMutualFriendsWith;
+                _dmService.AcceptedTrustedPeersProvider = GetAcceptedTrustedPeers;
+                _dmService.MutualTrustedPeersProvider = GetMutualTrustedPeersWith;
             }
 
             oldCts = _retryLoopCts;
@@ -180,7 +180,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 try
                 {
                     await FlushPendingOutboundAsync(ct: ct).ConfigureAwait(false);
-                    await SyncMutualFriendsIfDueAsync(ct: ct).ConfigureAwait(false);
+                    await SyncMutualTrustedPeersIfDueAsync(ct: ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -202,20 +202,20 @@ public sealed class FriendService : IFriendDirectory, IDisposable
     {
         ArgumentNullException.ThrowIfNull(session);
 
-        FriendGraphState loadedState = new(session.Profile.AuthorId);
+        TrustedPeerGraphState loadedState = new(session.Profile.AuthorId);
         bool restrictDms = false;
-        var pending = new List<PendingOutboundFriendPacket>();
-        var mutualSync = new Dictionary<AuthorId, MutualFriendPeerState>();
+        var pending = new List<PendingOutboundTrustedPeerPacket>();
+        var mutualSync = new Dictionary<AuthorId, MutualTrustedPeerPeerState>();
 
         try
         {
-            byte[] bytes = await _accountService.ReadVaultFileAsync(session, FriendVaultRelativePath, ct).ConfigureAwait(false);
-            PersistedFriendVault? persisted = JsonSerializer.Deserialize<PersistedFriendVault>(bytes, JsonOptions);
+            byte[] bytes = await _accountService.ReadVaultFileAsync(session, TrustedPeerVaultRelativePath, ct).ConfigureAwait(false);
+            PersistedTrustedPeerVault? persisted = JsonSerializer.Deserialize<PersistedTrustedPeerVault>(bytes, JsonOptions);
             if (persisted is not null)
             {
                 loadedState.MaxLogicalClock = persisted.MaxLogicalClock;
-                restrictDms = persisted.RestrictDmsToFriends;
-                foreach (FriendEntry entry in persisted.Entries)
+                restrictDms = persisted.RestrictDmsToTrustedPeers;
+                foreach (TrustedPeerEntry entry in persisted.Entries)
                 {
                     loadedState.Entries[entry.PeerAuthorId] = entry;
                 }
@@ -223,9 +223,9 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 {
                     pending.AddRange(persisted.PendingOutbound);
                 }
-                if (persisted.MutualFriendSyncState is not null)
+                if (persisted.MutualTrustedPeerSyncState is not null)
                 {
-                    foreach ((string k, MutualFriendPeerState v) in persisted.MutualFriendSyncState)
+                    foreach ((string k, MutualTrustedPeerPeerState v) in persisted.MutualTrustedPeerSyncState)
                     {
                         mutualSync[new AuthorId(k)] = v;
                     }
@@ -234,7 +234,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         }
         catch (FileNotFoundException)
         {
-            // First run for this account: start with an empty friend graph
+            // First run for this account: start with an empty trustedPeer graph
         }
 
         bool pruned;
@@ -242,11 +242,11 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         {
             _session = session;
             _state = loadedState;
-            _restrictDmsToFriends = restrictDms;
+            _restrictDmsToTrustedPeers = restrictDms;
             _pendingOutbound.Clear();
             _pendingOutbound.AddRange(pending);
             _mutualSyncByPeer.Clear();
-            foreach ((AuthorId k, MutualFriendPeerState v) in mutualSync)
+            foreach ((AuthorId k, MutualTrustedPeerPeerState v) in mutualSync)
             {
                 _mutualSyncByPeer[k] = v;
             }
@@ -254,8 +254,8 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             if (_dmService is not null)
             {
                 _dmService.IsPeerAllowedForDm = IsAuthorAllowedForDm;
-                _dmService.AcceptedFriendsProvider = GetAcceptedFriends;
-                _dmService.MutualFriendsProvider = GetMutualFriendsWith;
+                _dmService.AcceptedTrustedPeersProvider = GetAcceptedTrustedPeers;
+                _dmService.MutualTrustedPeersProvider = GetMutualTrustedPeersWith;
             }
         }
 
@@ -266,8 +266,8 @@ public sealed class FriendService : IFriendDirectory, IDisposable
 
         SyncOrganicMeshAndContacts();
         await ConsumeTestLoopbackInboxAsync(session, ct).ConfigureAwait(false);
-        FriendsChanged?.Invoke();
-        FriendRequestsChanged?.Invoke();
+        TrustedPeersChanged?.Invoke();
+        TrustedPeerRequestsChanged?.Invoke();
     }
 
     // [TEST-ONLY] Local filesystem mailbox for same-machine / same-daemon multi-account testing.
@@ -280,7 +280,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             return null;
         }
 
-        return Path.Combine(rootDir, "test-loopback-friend-inbox", targetAuthorId.Value);
+        return Path.Combine(rootDir, "test-loopback-trusted-peer-inbox", targetAuthorId.Value);
     }
 
     public Task ConsumeTestLoopbackInboxAsync(CancellationToken ct = default)
@@ -318,20 +318,20 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 {
                     switch (packet.Kind)
                     {
-                        case GroupWirePacketKind.FriendRequest when packet.FriendRequest is not null:
-                            await HandleIncomingFriendRequestAsync(packet.FriendRequest, ct).ConfigureAwait(false);
+                        case GroupWirePacketKind.TrustedPeerRequest when packet.TrustedPeerRequest is not null:
+                            await HandleIncomingTrustedPeerRequestAsync(packet.TrustedPeerRequest, ct).ConfigureAwait(false);
                             consumed++;
                             break;
-                        case GroupWirePacketKind.FriendResponse when packet.FriendResponse is not null:
-                            await HandleIncomingFriendResponseAsync(packet.FriendResponse, ct).ConfigureAwait(false);
+                        case GroupWirePacketKind.TrustedPeerResponse when packet.TrustedPeerResponse is not null:
+                            await HandleIncomingTrustedPeerResponseAsync(packet.TrustedPeerResponse, ct).ConfigureAwait(false);
                             consumed++;
                             break;
-                        case GroupWirePacketKind.FriendRemove when packet.FriendRemove is not null:
-                            await HandleIncomingFriendRemoveAsync(packet.FriendRemove, ct).ConfigureAwait(false);
+                        case GroupWirePacketKind.TrustedPeerRemove when packet.TrustedPeerRemove is not null:
+                            await HandleIncomingTrustedPeerRemoveAsync(packet.TrustedPeerRemove, ct).ConfigureAwait(false);
                             consumed++;
                             break;
-                        case GroupWirePacketKind.FriendPacketAck when packet.FriendPacketAck is not null:
-                            await HandleIncomingFriendPacketAckAsync(packet.FriendPacketAck, ct).ConfigureAwait(false);
+                        case GroupWirePacketKind.TrustedPeerPacketAck when packet.TrustedPeerPacketAck is not null:
+                            await HandleIncomingTrustedPeerPacketAckAsync(packet.TrustedPeerPacketAck, ct).ConfigureAwait(false);
                             consumed++;
                             break;
                     }
@@ -349,7 +349,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
 
         if (consumed > 0)
         {
-            LogEmitted?.Invoke($"[Friend] [TEST-ONLY] Consumed {consumed} same-daemon loopback packet(s) from test-loopback-friend-inbox.");
+            LogEmitted?.Invoke($"[TrustedPeer] [TEST-ONLY] Consumed {consumed} same-daemon loopback packet(s) from test-loopback-trusted-peer-inbox.");
         }
     }
 
@@ -357,54 +357,54 @@ public sealed class FriendService : IFriendDirectory, IDisposable
     {
         lock (_sync)
         {
-            if (!_restrictDmsToFriends)
+            if (!_restrictDmsToTrustedPeers)
             {
                 return true;
             }
 
-            return _state?.IsFriend(peerAuthorId) == true;
+            return _state?.IsTrustedPeer(peerAuthorId) == true;
         }
     }
 
-    public bool IsFriend(AuthorId peerAuthorId)
+    public bool IsTrustedPeer(AuthorId peerAuthorId)
     {
         lock (_sync)
         {
-            return _state?.IsFriend(peerAuthorId) == true;
+            return _state?.IsTrustedPeer(peerAuthorId) == true;
         }
     }
 
-    public FriendStatus GetStatus(AuthorId peerAuthorId)
+    public TrustedPeerStatus GetStatus(AuthorId peerAuthorId)
     {
         lock (_sync)
         {
-            return _state?.GetStatus(peerAuthorId) ?? FriendStatus.None;
+            return _state?.GetStatus(peerAuthorId) ?? TrustedPeerStatus.None;
         }
     }
 
-    public IReadOnlyList<FriendEntry> GetAcceptedFriends()
+    public IReadOnlyList<TrustedPeerEntry> GetAcceptedTrustedPeers()
     {
         lock (_sync)
         {
-            return _state?.GetAcceptedFriends() ?? Array.Empty<FriendEntry>();
+            return _state?.GetAcceptedTrustedPeers() ?? Array.Empty<TrustedPeerEntry>();
         }
     }
 
-    public IReadOnlyList<FriendEntry> GetIncomingRequests()
+    public IReadOnlyList<TrustedPeerEntry> GetIncomingRequests()
     {
         lock (_sync)
         {
-            return _state?.GetIncomingRequests() ?? Array.Empty<FriendEntry>();
+            return _state?.GetIncomingRequests() ?? Array.Empty<TrustedPeerEntry>();
         }
     }
 
-    public IReadOnlyList<FriendEntry> GetOutgoingRequests()
+    public IReadOnlyList<TrustedPeerEntry> GetOutgoingRequests()
     {
         lock (_sync)
         {
             if (_state is null)
             {
-                return Array.Empty<FriendEntry>();
+                return Array.Empty<TrustedPeerEntry>();
             }
 
             DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -414,20 +414,20 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         }
     }
 
-    public IReadOnlyList<NodeId> GetFriendNodeEndpoints(NodeId selfNodeId)
+    public IReadOnlyList<NodeId> GetTrustedPeerNodeEndpoints(NodeId selfNodeId)
     {
         lock (_sync)
         {
-            return _state?.GetFriendEndpoints(selfNodeId) ?? Array.Empty<NodeId>();
+            return _state?.GetTrustedPeerEndpoints(selfNodeId) ?? Array.Empty<NodeId>();
         }
     }
 
-    public async Task SetRestrictDmsToFriendsAsync(bool restrict, CancellationToken ct = default)
+    public async Task SetRestrictDmsToTrustedPeersAsync(bool restrict, CancellationToken ct = default)
     {
         AccountSession? session;
         lock (_sync)
         {
-            _restrictDmsToFriends = restrict;
+            _restrictDmsToTrustedPeers = restrict;
             session = _session;
         }
 
@@ -436,49 +436,49 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             await SaveToVaultAsync(session, ct).ConfigureAwait(false);
         }
 
-        FriendsChanged?.Invoke();
+        TrustedPeersChanged?.Invoke();
     }
 
-    public string CreateFriendLink(AccountSession session, NodeId selfNodeId)
+    public string CreateTrustedPeerLink(AccountSession session, NodeId selfNodeId)
     {
         ArgumentNullException.ThrowIfNull(session);
-        var data = new FriendInvitationData(
+        var data = new TrustedPeerInvitationData(
             AuthorId: session.Profile.AuthorId,
             PublicKeySpkiBase64: session.Profile.PublicKeySpkiBase64,
             DisplayName: session.Profile.Username,
             BootstrapNodeId: selfNodeId);
 
         byte[] jsonBytes = JsonSerializer.SerializeToUtf8Bytes(data, JsonOptions);
-        return $"{FriendLinkPrefix}{ToBase64Url(jsonBytes)}";
+        return $"{TrustedPeerLinkPrefix}{ToBase64Url(jsonBytes)}";
     }
 
-    public static FriendInvitationData ParseFriendLink(string link)
+    public static TrustedPeerInvitationData ParseTrustedPeerLink(string link)
     {
         if (string.IsNullOrWhiteSpace(link))
         {
-            throw new ArgumentException("Friend link cannot be empty.", nameof(link));
+            throw new ArgumentException("Trusted peer link cannot be empty.", nameof(link));
         }
 
         string trimmed = link.Trim();
-        if (!trimmed.StartsWith(FriendLinkPrefix, StringComparison.OrdinalIgnoreCase))
+        if (!trimmed.StartsWith(TrustedPeerLinkPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            throw new FormatException("Friend link must start with 'whispernet://friend/'.");
+            throw new FormatException("Trusted peer link must start with 'whispernet://trustedpeer/'.");
         }
 
-        string payload = trimmed[FriendLinkPrefix.Length..];
+        string payload = trimmed[TrustedPeerLinkPrefix.Length..];
         byte[] jsonBytes = FromBase64Url(payload);
-        FriendInvitationData data = JsonSerializer.Deserialize<FriendInvitationData>(jsonBytes, JsonOptions)
-            ?? throw new InvalidDataException("Invalid friend link payload.");
+        TrustedPeerInvitationData data = JsonSerializer.Deserialize<TrustedPeerInvitationData>(jsonBytes, JsonOptions)
+            ?? throw new InvalidDataException("Invalid trusted peer link payload.");
 
-        if (!FriendGraphEngine.TryValidateAuthorSpki(data.AuthorId, data.PublicKeySpkiBase64, out _, out string? err))
+        if (!TrustedPeerGraphEngine.TryValidateAuthorSpki(data.AuthorId, data.PublicKeySpkiBase64, out _, out string? err))
         {
-            throw new InvalidDataException($"Invalid friend link identity: {err}");
+            throw new InvalidDataException($"Invalid trusted peer link identity: {err}");
         }
 
         return data;
     }
 
-    public async Task<FriendEntry> SendFriendRequestAsync(
+    public async Task<TrustedPeerEntry> SendTrustedPeerRequestAsync(
         AuthorId recipientAuthorId,
         string recipientPublicKeySpkiBase64,
         string recipientDisplayName,
@@ -486,45 +486,45 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         CancellationToken ct = default)
     {
         AccountSession session;
-        FriendGraphState state;
+        TrustedPeerGraphState state;
         IMeshTransport? transport;
         lock (_sync)
         {
             session = _session ?? throw new InvalidOperationException("No active unlocked account session.");
-            state = _state ?? throw new InvalidOperationException("Friend graph not loaded.");
+            state = _state ?? throw new InvalidOperationException("TrustedPeer graph not loaded.");
             transport = _transport;
         }
 
         if (recipientAuthorId == session.Profile.AuthorId)
         {
-            throw new InvalidOperationException("You cannot add yourself as a friend.");
+            throw new InvalidOperationException("You cannot add yourself as a trusted peer.");
         }
 
-        if (!FriendGraphEngine.TryValidateAuthorSpki(recipientAuthorId, recipientPublicKeySpkiBase64, out _, out string? err))
+        if (!TrustedPeerGraphEngine.TryValidateAuthorSpki(recipientAuthorId, recipientPublicKeySpkiBase64, out _, out string? err))
         {
             throw new InvalidOperationException($"Invalid recipient public key: {err}");
         }
 
-        FriendRequestPacket signedPacket;
-        FriendEntry entry;
+        TrustedPeerRequestPacket signedPacket;
+        TrustedPeerEntry entry;
         lock (_sync)
         {
-            FriendStatus curStatus = state.GetStatus(recipientAuthorId);
-            if (curStatus == FriendStatus.Accepted)
+            TrustedPeerStatus curStatus = state.GetStatus(recipientAuthorId);
+            if (curStatus == TrustedPeerStatus.Accepted)
             {
                 return state.Entries[recipientAuthorId];
             }
 
             // If we already have a PendingIncoming from them, accept it instead!
-            if (curStatus == FriendStatus.PendingIncoming)
+            if (curStatus == TrustedPeerStatus.PendingIncoming)
             {
                 // Fall through to accept below
                 goto AcceptExisting;
             }
 
-            ulong clock = FriendGraphEngine.NextClock(state, recipientAuthorId);
+            ulong clock = TrustedPeerGraphEngine.NextClock(state, recipientAuthorId);
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            var unsigned = new FriendRequestPacket(
+            var unsigned = new TrustedPeerRequestPacket(
                 PacketUuid: Guid.NewGuid(),
                 SenderAuthorId: session.Profile.AuthorId,
                 RecipientAuthorId: recipientAuthorId,
@@ -538,12 +538,12 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             byte[] sig = _accountService.SignData(session, unsigned.BuildSignableBytes());
             signedPacket = unsigned with { SignatureBase64 = Convert.ToBase64String(sig) };
 
-            entry = new FriendEntry(
+            entry = new TrustedPeerEntry(
                 PeerAuthorId: recipientAuthorId,
                 PeerPublicKeySpkiBase64: recipientPublicKeySpkiBase64,
                 DisplayName: string.IsNullOrWhiteSpace(recipientDisplayName) ? recipientAuthorId.Value : recipientDisplayName.Trim(),
                 LastKnownNodeId: recipientNodeId,
-                Status: FriendStatus.PendingOutgoing,
+                Status: TrustedPeerStatus.PendingOutgoing,
                 LogicalClock: clock,
                 UpdatedAtUtc: now);
 
@@ -552,51 +552,51 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         }
 
     AcceptExisting:
-        return await AcceptFriendRequestAsync(recipientAuthorId, ct).ConfigureAwait(false);
+        return await AcceptTrustedPeerRequestAsync(recipientAuthorId, ct).ConfigureAwait(false);
 
     Dispatch:
         var wirePacket = new GroupWirePacket(
-            GroupWirePacketKind.FriendRequest,
-            StreamId: GroupMeshService.FriendStreamId,
-            FriendRequest: signedPacket);
+            GroupWirePacketKind.TrustedPeerRequest,
+            StreamId: GroupMeshService.TrustedPeerStreamId,
+            TrustedPeerRequest: signedPacket);
 
         await SendOrQueuePacketAsync(session, recipientAuthorId, recipientNodeId, wirePacket, ct).ConfigureAwait(false);
         await SaveToVaultAsync(session, ct).ConfigureAwait(false);
-        FriendRequestsChanged?.Invoke();
-        LogEmitted?.Invoke($"[Friend] Sent friend request to {entry.DisplayName} ({recipientAuthorId}).");
+        TrustedPeerRequestsChanged?.Invoke();
+        LogEmitted?.Invoke($"[TrustedPeer] Sent trust request to {entry.DisplayName} ({recipientAuthorId}).");
         return entry;
     }
 
-    public async Task<FriendEntry> AcceptFriendRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+    public async Task<TrustedPeerEntry> AcceptTrustedPeerRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
         => await RespondToRequestAsync(peerAuthorId, accepted: true, ct).ConfigureAwait(false);
 
-    public async Task<FriendEntry> RejectFriendRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+    public async Task<TrustedPeerEntry> RejectTrustedPeerRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)
         => await RespondToRequestAsync(peerAuthorId, accepted: false, ct).ConfigureAwait(false);
 
-    private async Task<FriendEntry> RespondToRequestAsync(AuthorId peerAuthorId, bool accepted, CancellationToken ct)
+    private async Task<TrustedPeerEntry> RespondToRequestAsync(AuthorId peerAuthorId, bool accepted, CancellationToken ct)
     {
         AccountSession session;
-        FriendGraphState state;
+        TrustedPeerGraphState state;
         IMeshTransport? transport;
-        FriendResponsePacket signedPacket;
-        FriendEntry updated;
+        TrustedPeerResponsePacket signedPacket;
+        TrustedPeerEntry updated;
         NodeId? targetNode;
 
         lock (_sync)
         {
             session = _session ?? throw new InvalidOperationException("No active unlocked account session.");
-            state = _state ?? throw new InvalidOperationException("Friend graph not loaded.");
+            state = _state ?? throw new InvalidOperationException("TrustedPeer graph not loaded.");
             transport = _transport;
 
-            if (!state.Entries.TryGetValue(peerAuthorId, out FriendEntry? existing) ||
-                existing.Status != FriendStatus.PendingIncoming)
+            if (!state.Entries.TryGetValue(peerAuthorId, out TrustedPeerEntry? existing) ||
+                existing.Status != TrustedPeerStatus.PendingIncoming)
             {
-                throw new InvalidOperationException($"No pending incoming friend request from {peerAuthorId}.");
+                throw new InvalidOperationException($"No pending incoming trust request from {peerAuthorId}.");
             }
 
-            ulong clock = FriendGraphEngine.NextClock(state, peerAuthorId);
+            ulong clock = TrustedPeerGraphEngine.NextClock(state, peerAuthorId);
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            var unsigned = new FriendResponsePacket(
+            var unsigned = new TrustedPeerResponsePacket(
                 PacketUuid: Guid.NewGuid(),
                 SenderAuthorId: session.Profile.AuthorId,
                 RecipientAuthorId: peerAuthorId,
@@ -613,7 +613,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
 
             updated = existing with
             {
-                Status = accepted ? FriendStatus.Accepted : FriendStatus.Rejected,
+                Status = accepted ? TrustedPeerStatus.Accepted : TrustedPeerStatus.Rejected,
                 LogicalClock = clock,
                 UpdatedAtUtc = now
             };
@@ -622,43 +622,43 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         }
 
         var wirePacket = new GroupWirePacket(
-            GroupWirePacketKind.FriendResponse,
-            StreamId: GroupMeshService.FriendStreamId,
-            FriendResponse: signedPacket);
+            GroupWirePacketKind.TrustedPeerResponse,
+            StreamId: GroupMeshService.TrustedPeerStreamId,
+            TrustedPeerResponse: signedPacket);
 
         await SendOrQueuePacketAsync(session, peerAuthorId, targetNode, wirePacket, ct).ConfigureAwait(false);
         await SaveToVaultAsync(session, ct).ConfigureAwait(false);
         SyncOrganicMeshAndContacts();
-        FriendsChanged?.Invoke();
-        FriendRequestsChanged?.Invoke();
-        LogEmitted?.Invoke($"[Friend] {(accepted ? "Accepted" : "Rejected")} friend request from {updated.DisplayName}.");
+        TrustedPeersChanged?.Invoke();
+        TrustedPeerRequestsChanged?.Invoke();
+        LogEmitted?.Invoke($"[TrustedPeer] {(accepted ? "Accepted" : "Rejected")} trust request from {updated.DisplayName}.");
         return updated;
     }
 
-    public async Task RemoveFriendAsync(AuthorId peerAuthorId, CancellationToken ct = default)
+    public async Task RemoveTrustedPeerAsync(AuthorId peerAuthorId, CancellationToken ct = default)
     {
         AccountSession session;
-        FriendGraphState state;
-        FriendRemovePacket? signedPacket = null;
+        TrustedPeerGraphState state;
+        TrustedPeerRemovePacket? signedPacket = null;
         NodeId? targetNode = null;
         string displayName = peerAuthorId.Value;
 
         lock (_sync)
         {
             session = _session ?? throw new InvalidOperationException("No active unlocked account session.");
-            state = _state ?? throw new InvalidOperationException("Friend graph not loaded.");
+            state = _state ?? throw new InvalidOperationException("TrustedPeer graph not loaded.");
 
-            if (!state.Entries.TryGetValue(peerAuthorId, out FriendEntry? existing))
+            if (!state.Entries.TryGetValue(peerAuthorId, out TrustedPeerEntry? existing))
             {
                 return;
             }
 
             displayName = existing.DisplayName;
             targetNode = existing.LastKnownNodeId;
-            ulong clock = FriendGraphEngine.NextClock(state, peerAuthorId);
+            ulong clock = TrustedPeerGraphEngine.NextClock(state, peerAuthorId);
             DateTimeOffset now = DateTimeOffset.UtcNow;
 
-            var unsigned = new FriendRemovePacket(
+            var unsigned = new TrustedPeerRemovePacket(
                 PacketUuid: Guid.NewGuid(),
                 SenderAuthorId: session.Profile.AuthorId,
                 RecipientAuthorId: peerAuthorId,
@@ -672,7 +672,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
 
             state.Entries[peerAuthorId] = existing with
             {
-                Status = FriendStatus.Removed,
+                Status = TrustedPeerStatus.Removed,
                 LogicalClock = clock,
                 UpdatedAtUtc = now
             };
@@ -681,24 +681,24 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         if (signedPacket is not null)
         {
             var wirePacket = new GroupWirePacket(
-                GroupWirePacketKind.FriendRemove,
-                StreamId: GroupMeshService.FriendStreamId,
-                FriendRemove: signedPacket);
+                GroupWirePacketKind.TrustedPeerRemove,
+                StreamId: GroupMeshService.TrustedPeerStreamId,
+                TrustedPeerRemove: signedPacket);
 
             await SendOrQueuePacketAsync(session, peerAuthorId, targetNode, wirePacket, ct).ConfigureAwait(false);
         }
 
         await SaveToVaultAsync(session, ct).ConfigureAwait(false);
         SyncOrganicMeshAndContacts();
-        FriendsChanged?.Invoke();
-        FriendRequestsChanged?.Invoke();
-        LogEmitted?.Invoke($"[Friend] Removed {displayName} from friends.");
+        TrustedPeersChanged?.Invoke();
+        TrustedPeerRequestsChanged?.Invoke();
+        LogEmitted?.Invoke($"[TrustedPeer] Removed {displayName} from trusted peers.");
     }
 
-    public async Task HandleIncomingFriendRequestAsync(FriendRequestPacket packet, CancellationToken ct = default)
+    public async Task HandleIncomingTrustedPeerRequestAsync(TrustedPeerRequestPacket packet, CancellationToken ct = default)
     {
         AccountSession? session;
-        FriendGraphState? state;
+        TrustedPeerGraphState? state;
         bool autoAccepted;
         bool isDuplicateRetry;
 
@@ -711,13 +711,13 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 return;
             }
 
-            if (!FriendGraphEngine.TryApplyIncomingRequest(state, packet, _accountService.VerifySignature, out autoAccepted, out isDuplicateRetry, out string? error))
+            if (!TrustedPeerGraphEngine.TryApplyIncomingRequest(state, packet, _accountService.VerifySignature, out autoAccepted, out isDuplicateRetry, out string? error))
             {
                 if (isDuplicateRetry)
                 {
                     goto SendAckOnly;
                 }
-                LogEmitted?.Invoke($"[Friend] Ignored incoming FriendRequest: {error}");
+                LogEmitted?.Invoke($"[TrustedPeer] Ignored incoming TrustedPeerRequest: {error}");
                 return;
             }
 
@@ -725,7 +725,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             {
                 _pendingOutbound.RemoveAll(p =>
                     p.RecipientAuthorId == packet.SenderAuthorId &&
-                    p.Packet.Kind == GroupWirePacketKind.FriendRequest);
+                    p.Packet.Kind == GroupWirePacketKind.TrustedPeerRequest);
             }
         }
 
@@ -733,21 +733,21 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         SyncOrganicMeshAndContacts();
         if (autoAccepted)
         {
-            FriendsChanged?.Invoke();
+            TrustedPeersChanged?.Invoke();
         }
-        FriendRequestsChanged?.Invoke();
+        TrustedPeerRequestsChanged?.Invoke();
         LogEmitted?.Invoke(autoAccepted
-            ? $"[Friend] Mutual friend request with {packet.SenderDisplayName} auto-accepted."
-            : $"[Friend] Received friend request from {packet.SenderDisplayName}.");
+            ? $"[TrustedPeer] Mutual trusted peer request with {packet.SenderDisplayName} auto-accepted."
+            : $"[TrustedPeer] Received trust request from {packet.SenderDisplayName}.");
 
     SendAckOnly:
-        await SendFriendPacketAckAsync(session, packet.PacketUuid, packet.SenderAuthorId, packet.SenderNodeId, ct).ConfigureAwait(false);
+        await SendTrustedPeerPacketAckAsync(session, packet.PacketUuid, packet.SenderAuthorId, packet.SenderNodeId, ct).ConfigureAwait(false);
     }
 
-    public async Task HandleIncomingFriendResponseAsync(FriendResponsePacket packet, CancellationToken ct = default)
+    public async Task HandleIncomingTrustedPeerResponseAsync(TrustedPeerResponsePacket packet, CancellationToken ct = default)
     {
         AccountSession? session;
-        FriendGraphState? state;
+        TrustedPeerGraphState? state;
         bool isDuplicateRetry;
 
         lock (_sync)
@@ -759,33 +759,33 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 return;
             }
 
-            if (!FriendGraphEngine.TryApplyIncomingResponse(state, packet, _accountService.VerifySignature, out isDuplicateRetry, out string? error))
+            if (!TrustedPeerGraphEngine.TryApplyIncomingResponse(state, packet, _accountService.VerifySignature, out isDuplicateRetry, out string? error))
             {
                 if (isDuplicateRetry)
                 {
                     goto SendAckOnly;
                 }
-                LogEmitted?.Invoke($"[Friend] Ignored incoming FriendResponse: {error}");
+                LogEmitted?.Invoke($"[TrustedPeer] Ignored incoming TrustedPeerResponse: {error}");
                 return;
             }
 
-            // Response received: no need to keep retrying the original FriendRequest
+            // Response received: no need to keep retrying the original TrustedPeerRequest
             _pendingOutbound.RemoveAll(p =>
                 p.RecipientAuthorId == packet.SenderAuthorId &&
-                p.Packet.Kind == GroupWirePacketKind.FriendRequest);
+                p.Packet.Kind == GroupWirePacketKind.TrustedPeerRequest);
         }
 
         await SaveToVaultAsync(session, ct).ConfigureAwait(false);
         SyncOrganicMeshAndContacts();
-        FriendsChanged?.Invoke();
-        FriendRequestsChanged?.Invoke();
-        LogEmitted?.Invoke($"[Friend] {packet.SenderDisplayName} {(packet.Accepted ? "accepted" : "rejected")} your friend request.");
+        TrustedPeersChanged?.Invoke();
+        TrustedPeerRequestsChanged?.Invoke();
+        LogEmitted?.Invoke($"[TrustedPeer] {packet.SenderDisplayName} {(packet.Accepted ? "accepted" : "rejected")} your trust request.");
 
     SendAckOnly:
-        await SendFriendPacketAckAsync(session, packet.PacketUuid, packet.SenderAuthorId, packet.SenderNodeId, ct).ConfigureAwait(false);
+        await SendTrustedPeerPacketAckAsync(session, packet.PacketUuid, packet.SenderAuthorId, packet.SenderNodeId, ct).ConfigureAwait(false);
     }
 
-    public async Task HandleIncomingFriendPacketAckAsync(FriendPacketAck ack, CancellationToken ct = default)
+    public async Task HandleIncomingTrustedPeerPacketAckAsync(TrustedPeerPacketAck ack, CancellationToken ct = default)
     {
         AccountSession? session;
         bool removed = false;
@@ -793,15 +793,15 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         lock (_sync)
         {
             session = _session;
-            FriendGraphState? state = _state;
+            TrustedPeerGraphState? state = _state;
             if (session is null || state is null)
             {
                 return;
             }
 
-            if (!FriendGraphEngine.TryVerifyAckSignature(state, ack, _accountService.VerifySignature, out string? error))
+            if (!TrustedPeerGraphEngine.TryVerifyAckSignature(state, ack, _accountService.VerifySignature, out string? error))
             {
-                LogEmitted?.Invoke($"[Friend] Ignored incoming FriendPacketAck: {error}");
+                LogEmitted?.Invoke($"[TrustedPeer] Ignored incoming TrustedPeerPacketAck: {error}");
                 return;
             }
 
@@ -811,7 +811,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             removed = count > 0;
 
             if (ack.SenderNodeId is NodeId senderNode &&
-                state.Entries.TryGetValue(ack.SenderAuthorId, out FriendEntry? entry) &&
+                state.Entries.TryGetValue(ack.SenderAuthorId, out TrustedPeerEntry? entry) &&
                 entry.LastKnownNodeId != senderNode)
             {
                 state.Entries[ack.SenderAuthorId] = entry with { LastKnownNodeId = senderNode };
@@ -821,14 +821,14 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         if (removed)
         {
             await SaveToVaultAsync(session, ct).ConfigureAwait(false);
-            LogEmitted?.Invoke($"[Friend] Received ACK for packet {ack.AckedPacketUuid:N} from {ack.SenderAuthorId}.");
+            LogEmitted?.Invoke($"[TrustedPeer] Received ACK for packet {ack.AckedPacketUuid:N} from {ack.SenderAuthorId}.");
         }
     }
 
-    public async Task HandleIncomingFriendRemoveAsync(FriendRemovePacket packet, CancellationToken ct = default)
+    public async Task HandleIncomingTrustedPeerRemoveAsync(TrustedPeerRemovePacket packet, CancellationToken ct = default)
     {
         AccountSession? session;
-        FriendGraphState? state;
+        TrustedPeerGraphState? state;
 
         lock (_sync)
         {
@@ -839,18 +839,18 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 return;
             }
 
-            if (!FriendGraphEngine.TryApplyIncomingRemove(state, packet, _accountService.VerifySignature, out string? error))
+            if (!TrustedPeerGraphEngine.TryApplyIncomingRemove(state, packet, _accountService.VerifySignature, out string? error))
             {
-                LogEmitted?.Invoke($"[Friend] Ignored incoming FriendRemove: {error}");
+                LogEmitted?.Invoke($"[TrustedPeer] Ignored incoming TrustedPeerRemove: {error}");
                 return;
             }
         }
 
         await SaveToVaultAsync(session, ct).ConfigureAwait(false);
         SyncOrganicMeshAndContacts();
-        FriendsChanged?.Invoke();
-        FriendRequestsChanged?.Invoke();
-        LogEmitted?.Invoke($"[Friend] {packet.SenderAuthorId} removed friendship.");
+        TrustedPeersChanged?.Invoke();
+        TrustedPeerRequestsChanged?.Invoke();
+        LogEmitted?.Invoke($"[TrustedPeer] {packet.SenderAuthorId} removed trust relationship.");
     }
 
     public async Task FlushPendingOutboundAsync(
@@ -860,7 +860,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
     {
         AccountSession? session;
         IMeshTransport? transport;
-        List<PendingOutboundFriendPacket> snapshot;
+        List<PendingOutboundTrustedPeerPacket> snapshot;
         bool pruned;
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
@@ -876,7 +876,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             pruned = PruneExpiredLocked(now);
             if (transport is null || _pendingOutbound.Count == 0)
             {
-                snapshot = new List<PendingOutboundFriendPacket>();
+                snapshot = new List<PendingOutboundTrustedPeerPacket>();
             }
             else
             {
@@ -891,7 +891,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         if (pruned)
         {
             await SaveToVaultAsync(session, ct).ConfigureAwait(false);
-            FriendRequestsChanged?.Invoke();
+            TrustedPeerRequestsChanged?.Invoke();
         }
 
         if (transport is null || snapshot.Count == 0)
@@ -900,7 +900,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         }
 
         var attemptedUuids = new HashSet<Guid>();
-        foreach (PendingOutboundFriendPacket item in snapshot)
+        foreach (PendingOutboundTrustedPeerPacket item in snapshot)
         {
             NodeId? target = item.TargetNodeId ?? ResolveKnownNodeId(item.RecipientAuthorId);
             if (target is not NodeId nodeId)
@@ -931,7 +931,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             {
                 for (int i = 0; i < _pendingOutbound.Count; i++)
                 {
-                    PendingOutboundFriendPacket p = _pendingOutbound[i];
+                    PendingOutboundTrustedPeerPacket p = _pendingOutbound[i];
                     Guid? id = GetPacketUuid(p.Packet) ?? p.PacketUuid;
                     if (id is Guid gid && attemptedUuids.Contains(gid))
                     {
@@ -943,7 +943,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         }
     }
 
-    private bool IsDueForAttempt(PendingOutboundFriendPacket packet, DateTimeOffset now, bool peerConnectedOrForced)
+    private bool IsDueForAttempt(PendingOutboundTrustedPeerPacket packet, DateTimeOffset now, bool peerConnectedOrForced)
     {
         if (packet.LastAttemptAtUtc is not DateTimeOffset lastAttempt)
         {
@@ -961,7 +961,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         bool changed = false;
         if (_state is not null)
         {
-            IReadOnlyList<AuthorId> expiredPeers = FriendGraphEngine.PruneExpiredPendingOutgoing(_state, nowUtc, _pendingLifetime);
+            IReadOnlyList<AuthorId> expiredPeers = TrustedPeerGraphEngine.PruneExpiredPendingOutgoing(_state, nowUtc, _pendingLifetime);
             if (expiredPeers.Count > 0)
             {
                 changed = true;
@@ -969,7 +969,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 _pendingOutbound.RemoveAll(p => expiredSet.Contains(p.RecipientAuthorId));
                 foreach (AuthorId peer in expiredPeers)
                 {
-                    LogEmitted?.Invoke($"[Friend] Expired outgoing friend request to {peer} after {_pendingLifetime.TotalDays:0} days.");
+                    LogEmitted?.Invoke($"[TrustedPeer] Expired outgoing trust request to {peer} after {_pendingLifetime.TotalDays:0} days.");
                 }
             }
         }
@@ -985,11 +985,11 @@ public sealed class FriendService : IFriendDirectory, IDisposable
     }
 
     private static Guid? GetPacketUuid(GroupWirePacket packet)
-        => packet.FriendRequest?.PacketUuid
-           ?? packet.FriendResponse?.PacketUuid
-           ?? packet.FriendRemove?.PacketUuid;
+        => packet.TrustedPeerRequest?.PacketUuid
+           ?? packet.TrustedPeerResponse?.PacketUuid
+           ?? packet.TrustedPeerRemove?.PacketUuid;
 
-    private async Task SendFriendPacketAckAsync(
+    private async Task SendTrustedPeerPacketAckAsync(
         AccountSession session,
         Guid ackedPacketUuid,
         AuthorId recipientAuthorId,
@@ -1004,7 +1004,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             resolvedNode = targetNodeId ?? ResolveKnownNodeId(recipientAuthorId);
         }
 
-        var unsigned = new FriendPacketAck(
+        var unsigned = new TrustedPeerPacketAck(
             AckedPacketUuid: ackedPacketUuid,
             SenderAuthorId: session.Profile.AuthorId,
             RecipientAuthorId: recipientAuthorId,
@@ -1014,11 +1014,11 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             SignatureBase64: string.Empty);
 
         byte[] sig = _accountService.SignData(session, unsigned.BuildSignableBytes());
-        FriendPacketAck signedAck = unsigned with { SignatureBase64 = Convert.ToBase64String(sig) };
+        TrustedPeerPacketAck signedAck = unsigned with { SignatureBase64 = Convert.ToBase64String(sig) };
         var wirePacket = new GroupWirePacket(
-            GroupWirePacketKind.FriendPacketAck,
-            StreamId: GroupMeshService.FriendStreamId,
-            FriendPacketAck: signedAck);
+            GroupWirePacketKind.TrustedPeerPacketAck,
+            StreamId: GroupMeshService.TrustedPeerStreamId,
+            TrustedPeerPacketAck: signedAck);
 
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(wirePacket);
 
@@ -1065,7 +1065,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         lock (_sync)
         {
             if (_state is not null &&
-                _state.Entries.TryGetValue(authorId, out FriendEntry? entry) &&
+                _state.Entries.TryGetValue(authorId, out TrustedPeerEntry? entry) &&
                 entry.LastKnownNodeId is NodeId nid)
             {
                 return nid;
@@ -1092,7 +1092,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
         // [TEST-ONLY] When recipient is a local account on this same machine/daemon (either SelfId or local account folder),
-        // also drop the signed packet into test-loopback-friend-inbox so switching accounts in one GUI receives it.
+        // also drop the signed packet into test-loopback-trusted-peer-inbox so switching accounts in one GUI receives it.
         bool isLocalLoopbackTarget = transport is not null && targetNodeId == transport.SelfId;
         if (!isLocalLoopbackTarget && targetNodeId is null)
         {
@@ -1108,12 +1108,12 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 Directory.CreateDirectory(inboxDir);
                 string filePath = Path.Combine(inboxDir, $"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}_{Guid.NewGuid():N}.json");
                 await File.WriteAllBytesAsync(filePath, bytes, ct).ConfigureAwait(false);
-                LogEmitted?.Invoke($"[Friend] [TEST-ONLY] Same-daemon loopback: wrote signed packet for {recipientAuthorId} to test-loopback-friend-inbox.");
+                LogEmitted?.Invoke($"[TrustedPeer] [TEST-ONLY] Same-daemon loopback: wrote signed packet for {recipientAuthorId} to test-loopback-trusted-peer-inbox.");
                 loopbackDelivered = true;
             }
         }
 
-        // Queue outbound FriendRequest/FriendResponse/FriendRemove until an explicit FriendPacketAck is received (or 7-day TTL expires),
+        // Queue outbound TrustedPeerRequest/TrustedPeerResponse/TrustedPeerRemove until an explicit TrustedPeerPacketAck is received (or 7-day TTL expires),
         // unless this is purely a local same-daemon loopback delivery.
         if (!loopbackDelivered)
         {
@@ -1123,7 +1123,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 _pendingOutbound.RemoveAll(p =>
                     p.RecipientAuthorId == recipientAuthorId &&
                     p.Packet.Kind == packet.Kind);
-                _pendingOutbound.Add(new PendingOutboundFriendPacket(
+                _pendingOutbound.Add(new PendingOutboundTrustedPeerPacket(
                     recipientAuthorId,
                     targetNodeId,
                     packet,
@@ -1149,7 +1149,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
 
     private void SyncOrganicMeshAndContacts()
     {
-        FriendGraphState? state;
+        TrustedPeerGraphState? state;
         IMeshTransport? transport;
         GroupMeshService? meshService;
         DirectMessagingService? dmService;
@@ -1167,10 +1167,10 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             return;
         }
 
-        IReadOnlyList<FriendEntry> friends = state.GetAcceptedFriends();
+        IReadOnlyList<TrustedPeerEntry> trustedPeers = state.GetAcceptedTrustedPeers();
         if (dmService is not null)
         {
-            foreach (FriendEntry f in friends)
+            foreach (TrustedPeerEntry f in trustedPeers)
             {
                 dmService.RegisterContact(f.PeerAuthorId, f.PeerPublicKeySpkiBase64, f.LastKnownNodeId);
             }
@@ -1178,29 +1178,29 @@ public sealed class FriendService : IFriendDirectory, IDisposable
 
         if (meshService is not null && transport is not null)
         {
-            meshService.RegisterOrganicFriendMesh(state.GetFriendEndpoints(transport.SelfId));
+            meshService.RegisterOrganicTrustedPeerMesh(state.GetTrustedPeerEndpoints(transport.SelfId));
         }
     }
 
-    public IReadOnlySet<AuthorId> GetMutualFriendsWith(AuthorId peerAuthorId)
+    public IReadOnlySet<AuthorId> GetMutualTrustedPeersWith(AuthorId peerAuthorId)
     {
         lock (_sync)
         {
-            if (_mutualSyncByPeer.TryGetValue(peerAuthorId, out MutualFriendPeerState? state) &&
-                state.MutualFriendIds.Count > 0)
+            if (_mutualSyncByPeer.TryGetValue(peerAuthorId, out MutualTrustedPeerPeerState? state) &&
+                state.MutualTrustedPeerIds.Count > 0)
             {
-                return state.MutualFriendIds.ToHashSet();
+                return state.MutualTrustedPeerIds.ToHashSet();
             }
             return new HashSet<AuthorId>();
         }
     }
 
-    public async Task SyncMutualFriendsIfDueAsync(NodeId? connectedNodeId = null, CancellationToken ct = default)
+    public async Task SyncMutualTrustedPeersIfDueAsync(NodeId? connectedNodeId = null, CancellationToken ct = default)
     {
         AccountSession? session;
         IMeshTransport? transport;
-        List<FriendEntry> dueFriends;
-        List<FriendEntry> allAccepted;
+        List<TrustedPeerEntry> dueTrustedPeers;
+        List<TrustedPeerEntry> allAccepted;
         DateTimeOffset now = DateTimeOffset.UtcNow;
 
         lock (_sync)
@@ -1212,22 +1212,22 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 return;
             }
 
-            allAccepted = _state.GetAcceptedFriends().ToList();
+            allAccepted = _state.GetAcceptedTrustedPeers().ToList();
             if (allAccepted.Count <= 1)
             {
                 return;
             }
 
-            dueFriends = allAccepted
+            dueTrustedPeers = allAccepted
                 .Where(f =>
                     f.LastKnownNodeId is NodeId nid &&
                     (connectedNodeId is null || nid == connectedNodeId) &&
-                    (!_mutualSyncByPeer.TryGetValue(f.PeerAuthorId, out MutualFriendPeerState? st) ||
+                    (!_mutualSyncByPeer.TryGetValue(f.PeerAuthorId, out MutualTrustedPeerPeerState? st) ||
                      now - st.LastSyncedUtc >= DefaultMutualSyncInterval))
                 .ToList();
         }
 
-        if (dueFriends.Count == 0)
+        if (dueTrustedPeers.Count == 0)
         {
             return;
         }
@@ -1235,14 +1235,14 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         long dayIndex = now.ToUnixTimeSeconds() / 86400L;
         bool anySent = false;
 
-        foreach (FriendEntry peer in dueFriends)
+        foreach (TrustedPeerEntry peer in dueTrustedPeers)
         {
             if (peer.LastKnownNodeId is not NodeId targetNode)
             {
                 continue;
             }
 
-            if (await SendMutualFriendSyncToPeerAsync(session, transport, peer, allAccepted, dayIndex, now, ct).ConfigureAwait(false))
+            if (await SendMutualTrustedPeerSyncToPeerAsync(session, transport, peer, allAccepted, dayIndex, now, ct).ConfigureAwait(false))
             {
                 anySent = true;
             }
@@ -1254,11 +1254,11 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         }
     }
 
-    private async Task<bool> SendMutualFriendSyncToPeerAsync(
+    private async Task<bool> SendMutualTrustedPeerSyncToPeerAsync(
         AccountSession session,
         IMeshTransport transport,
-        FriendEntry peer,
-        IReadOnlyList<FriendEntry> allAccepted,
+        TrustedPeerEntry peer,
+        IReadOnlyList<TrustedPeerEntry> allAccepted,
         long dayIndex,
         DateTimeOffset nowUtc,
         CancellationToken ct)
@@ -1282,13 +1282,13 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         var hashes = new List<string>(allAccepted.Count);
         try
         {
-            foreach (FriendEntry other in allAccepted)
+            foreach (TrustedPeerEntry other in allAccepted)
             {
                 if (other.PeerAuthorId == peer.PeerAuthorId || other.PeerAuthorId == session.Profile.AuthorId)
                 {
                     continue;
                 }
-                hashes.Add(AccountCrypto.ComputeMutualFriendHashHex(pairSecret, dayIndex, other.PeerAuthorId));
+                hashes.Add(AccountCrypto.ComputeMutualTrustedPeerHashHex(pairSecret, dayIndex, other.PeerAuthorId));
             }
         }
         finally
@@ -1296,31 +1296,31 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(pairSecret);
         }
 
-        var unsigned = new MutualFriendSyncPacket(
+        var unsigned = new MutualTrustedPeerSyncPacket(
             PacketUuid: Guid.NewGuid(),
             SenderAuthorId: session.Profile.AuthorId,
             RecipientAuthorId: peer.PeerAuthorId,
             SenderPublicKeySpkiBase64: session.Profile.PublicKeySpkiBase64,
             SenderNodeId: transport.SelfId,
             DayIndex: dayIndex,
-            SaltedFriendHashesHex: hashes,
+            SaltedTrustedPeerHashesHex: hashes,
             SentAtUtc: nowUtc,
             SignatureBase64: string.Empty);
 
         byte[] sig = _accountService.SignData(session, unsigned.BuildSignableBytes());
-        MutualFriendSyncPacket signed = unsigned with { SignatureBase64 = Convert.ToBase64String(sig) };
+        MutualTrustedPeerSyncPacket signed = unsigned with { SignatureBase64 = Convert.ToBase64String(sig) };
         var wire = new GroupWirePacket(
-            GroupWirePacketKind.MutualFriendSync,
-            StreamId: GroupMeshService.FriendStreamId,
-            MutualFriendSync: signed);
+            GroupWirePacketKind.MutualTrustedPeerSync,
+            StreamId: GroupMeshService.TrustedPeerStreamId,
+            MutualTrustedPeerSync: signed);
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(wire);
 
         lock (_sync)
         {
-            IReadOnlyList<AuthorId> existingMutuals = _mutualSyncByPeer.TryGetValue(peer.PeerAuthorId, out MutualFriendPeerState? prev)
-                ? prev.MutualFriendIds
+            IReadOnlyList<AuthorId> existingMutuals = _mutualSyncByPeer.TryGetValue(peer.PeerAuthorId, out MutualTrustedPeerPeerState? prev)
+                ? prev.MutualTrustedPeerIds
                 : Array.Empty<AuthorId>();
-            _mutualSyncByPeer[peer.PeerAuthorId] = new MutualFriendPeerState(nowUtc, existingMutuals);
+            _mutualSyncByPeer[peer.PeerAuthorId] = new MutualTrustedPeerPeerState(nowUtc, existingMutuals);
         }
 
         try
@@ -1334,19 +1334,19 @@ public sealed class FriendService : IFriendDirectory, IDisposable
         }
     }
 
-    public async Task HandleIncomingMutualFriendSyncAsync(MutualFriendSyncPacket packet, CancellationToken ct = default)
+    public async Task HandleIncomingMutualTrustedPeerSyncAsync(MutualTrustedPeerSyncPacket packet, CancellationToken ct = default)
     {
         AccountSession? session;
         IMeshTransport? transport;
-        FriendEntry? senderEntry;
-        List<FriendEntry> allAccepted;
+        TrustedPeerEntry? senderEntry;
+        List<TrustedPeerEntry> allAccepted;
         bool shouldReplySync = false;
         DateTimeOffset now = DateTimeOffset.UtcNow;
         long currentDay = now.ToUnixTimeSeconds() / 86400L;
 
         if (Math.Abs(packet.DayIndex - currentDay) > 1)
         {
-            LogEmitted?.Invoke($"[Friend] Ignored MutualFriendSync from {packet.SenderAuthorId}: dayIndex {packet.DayIndex} out of window.");
+            LogEmitted?.Invoke($"[TrustedPeer] Ignored MutualTrustedPeerSync from {packet.SenderAuthorId}: dayIndex {packet.DayIndex} out of window.");
             return;
         }
 
@@ -1359,14 +1359,14 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 return;
             }
 
-            if (!FriendGraphEngine.TryVerifyMutualFriendSyncSignature(_state, packet, _accountService.VerifySignature, out string? error))
+            if (!TrustedPeerGraphEngine.TryVerifyMutualTrustedPeerSyncSignature(_state, packet, _accountService.VerifySignature, out string? error))
             {
-                LogEmitted?.Invoke($"[Friend] Ignored MutualFriendSync: {error}");
+                LogEmitted?.Invoke($"[TrustedPeer] Ignored MutualTrustedPeerSync: {error}");
                 return;
             }
 
             if (!_state.Entries.TryGetValue(packet.SenderAuthorId, out senderEntry) ||
-                senderEntry.Status != FriendStatus.Accepted)
+                senderEntry.Status != TrustedPeerStatus.Accepted)
             {
                 return;
             }
@@ -1377,7 +1377,7 @@ public sealed class FriendService : IFriendDirectory, IDisposable
                 _state.Entries[packet.SenderAuthorId] = senderEntry;
             }
 
-            allAccepted = _state.GetAcceptedFriends().ToList();
+            allAccepted = _state.GetAcceptedTrustedPeers().ToList();
         }
 
         byte[] peerSpki;
@@ -1390,21 +1390,21 @@ public sealed class FriendService : IFriendDirectory, IDisposable
             return;
         }
 
-        var remoteHashSet = new HashSet<string>(packet.SaltedFriendHashesHex, StringComparer.OrdinalIgnoreCase);
+        var remoteHashSet = new HashSet<string>(packet.SaltedTrustedPeerHashesHex, StringComparer.OrdinalIgnoreCase);
         var mutualIds = new List<AuthorId>();
         byte[] pairSecret = _accountService.DerivePairSecret(session, peerSpki);
         try
         {
-            foreach (FriendEntry localFriend in allAccepted)
+            foreach (TrustedPeerEntry localTrustedPeer in allAccepted)
             {
-                if (localFriend.PeerAuthorId == packet.SenderAuthorId || localFriend.PeerAuthorId == session.Profile.AuthorId)
+                if (localTrustedPeer.PeerAuthorId == packet.SenderAuthorId || localTrustedPeer.PeerAuthorId == session.Profile.AuthorId)
                 {
                     continue;
                 }
-                string expectedHash = AccountCrypto.ComputeMutualFriendHashHex(pairSecret, packet.DayIndex, localFriend.PeerAuthorId);
+                string expectedHash = AccountCrypto.ComputeMutualTrustedPeerHashHex(pairSecret, packet.DayIndex, localTrustedPeer.PeerAuthorId);
                 if (remoteHashSet.Contains(expectedHash))
                 {
-                    mutualIds.Add(localFriend.PeerAuthorId);
+                    mutualIds.Add(localTrustedPeer.PeerAuthorId);
                 }
             }
         }
@@ -1415,43 +1415,43 @@ public sealed class FriendService : IFriendDirectory, IDisposable
 
         lock (_sync)
         {
-            DateTimeOffset prevSync = _mutualSyncByPeer.TryGetValue(packet.SenderAuthorId, out MutualFriendPeerState? prev)
+            DateTimeOffset prevSync = _mutualSyncByPeer.TryGetValue(packet.SenderAuthorId, out MutualTrustedPeerPeerState? prev)
                 ? prev.LastSyncedUtc
                 : DateTimeOffset.MinValue;
             shouldReplySync = transport is not null && now - prevSync >= DefaultMutualSyncInterval;
-            _mutualSyncByPeer[packet.SenderAuthorId] = new MutualFriendPeerState(
+            _mutualSyncByPeer[packet.SenderAuthorId] = new MutualTrustedPeerPeerState(
                 prevSync == DateTimeOffset.MinValue ? DateTimeOffset.MinValue : prevSync,
                 mutualIds);
         }
 
         if (shouldReplySync && transport is not null && senderEntry is not null)
         {
-            await SendMutualFriendSyncToPeerAsync(session, transport, senderEntry, allAccepted, currentDay, now, ct).ConfigureAwait(false);
+            await SendMutualTrustedPeerSyncToPeerAsync(session, transport, senderEntry, allAccepted, currentDay, now, ct).ConfigureAwait(false);
         }
 
         await SaveToVaultAsync(session, ct).ConfigureAwait(false);
-        LogEmitted?.Invoke($"[Friend] Synced {mutualIds.Count} mutual friend(s) with {senderEntry?.DisplayName ?? packet.SenderAuthorId.Value}.");
+        LogEmitted?.Invoke($"[TrustedPeer] Synced {mutualIds.Count} mutual trusted peer(s) with {senderEntry?.DisplayName ?? packet.SenderAuthorId.Value}.");
     }
 
     private async Task SaveToVaultAsync(AccountSession session, CancellationToken ct)
     {
-        PersistedFriendVault snapshot;
+        PersistedTrustedPeerVault snapshot;
         lock (_sync)
         {
-            FriendGraphState state = _state ?? new FriendGraphState(session.Profile.AuthorId);
-            snapshot = new PersistedFriendVault(
+            TrustedPeerGraphState state = _state ?? new TrustedPeerGraphState(session.Profile.AuthorId);
+            snapshot = new PersistedTrustedPeerVault(
                 MaxLogicalClock: state.MaxLogicalClock,
-                RestrictDmsToFriends: _restrictDmsToFriends,
+                RestrictDmsToTrustedPeers: _restrictDmsToTrustedPeers,
                 Entries: state.Entries.Values.ToList(),
                 PendingOutbound: _pendingOutbound.ToList(),
-                MutualFriendSyncState: _mutualSyncByPeer.ToDictionary(
+                MutualTrustedPeerSyncState: _mutualSyncByPeer.ToDictionary(
                     static kv => kv.Key.Value,
                     static kv => kv.Value,
                     StringComparer.Ordinal));
         }
 
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, JsonOptions);
-        await _accountService.WriteVaultFileAsync(session, FriendVaultRelativePath, bytes, ct).ConfigureAwait(false);
+        await _accountService.WriteVaultFileAsync(session, TrustedPeerVaultRelativePath, bytes, ct).ConfigureAwait(false);
     }
 
     private static string ToBase64Url(byte[] bytes)

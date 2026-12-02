@@ -51,12 +51,12 @@ public sealed class DirectMessagingService : IDisposable
     public event Action<string>? LogEmitted;
 
     /// <summary>
-    /// Optional policy predicate (e.g. "Restrict DMs to accepted friends only").
+    /// Optional policy predicate (e.g. "Restrict DMs to accepted trusted peers only").
     /// When null or returning true, DMs are permitted.
     /// </summary>
     public Func<AuthorId, bool>? IsPeerAllowedForDm { get; set; }
-    public Func<IReadOnlyList<FriendEntry>>? AcceptedFriendsProvider { get; set; }
-    public Func<AuthorId, IReadOnlySet<AuthorId>>? MutualFriendsProvider { get; set; }
+    public Func<IReadOnlyList<TrustedPeerEntry>>? AcceptedTrustedPeersProvider { get; set; }
+    public Func<AuthorId, IReadOnlySet<AuthorId>>? MutualTrustedPeersProvider { get; set; }
 
     private sealed record PendingAckState(
         DirectMessageEnvelope Envelope,
@@ -248,7 +248,7 @@ public sealed class DirectMessagingService : IDisposable
 
         if (IsPeerAllowedForDm is not null && !IsPeerAllowedForDm(recipientAuthorId))
         {
-            throw new InvalidOperationException("Direct messages are restricted to accepted friends in your settings.");
+            throw new InvalidOperationException("Direct messages are restricted to accepted trusted peers in your settings.");
         }
 
         if (!string.IsNullOrWhiteSpace(recipientPublicKeySpkiBase64))
@@ -566,8 +566,8 @@ public sealed class DirectMessagingService : IDisposable
             prophetScoresToRecipient,
             now,
             DefaultMaxRelayPeers,
-            AcceptedFriendsProvider?.Invoke(),
-            MutualFriendsProvider?.Invoke(envelope.RecipientAuthorId));
+            AcceptedTrustedPeersProvider?.Invoke(),
+            MutualTrustedPeersProvider?.Invoke(envelope.RecipientAuthorId));
 
         var packet = new GroupWirePacket(
             GroupWirePacketKind.DtnBundle,
@@ -622,7 +622,7 @@ public sealed class DirectMessagingService : IDisposable
 
             if (IsPeerAllowedForDm is not null && !IsPeerAllowedForDm(env.SenderAuthorId))
             {
-                LogEmitted?.Invoke($"[DM] Ignored DirectMessage {env.MessageUuid:D} from non-friend {env.SenderAuthorId} (friends-only DM restriction active).");
+                LogEmitted?.Invoke($"[DM] Ignored DirectMessage {env.MessageUuid:D} from untrusted peer {env.SenderAuthorId} (trusted-peer-only DM restriction active).");
                 return;
             }
 

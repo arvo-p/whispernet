@@ -469,7 +469,7 @@ public static class Program
 
         if (args[0].Equals("test-37", StringComparison.OrdinalIgnoreCase))
         {
-            await InfrastructureTests.TestTwoDaemonsFriendAndGroupSyncAsync();
+            await InfrastructureTests.TestTwoDaemonsTrustedPeerAndGroupSyncAsync();
             return 0;
         }
 
