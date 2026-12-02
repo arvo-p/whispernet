@@ -17,14 +17,21 @@ public sealed class WhispernetClientFacade
     private IMeshTransport? _transport;
     private GroupMeshService? _meshService;
     private DirectMessagingService? _dmService;
-    private volatile bool _isComposerBlocked;
+    private volatile bool _isHashcashBlocked;
+    private volatile bool _isModerationBlocked;
     private int? _activeHashcashDifficultyBits;
 
     public event Action<WhispernetNotification>? NotificationRaised;
     public event Action<string>? StatusChanged;
     public event Action<bool, int?>? ComposerBlockChanged;
 
-    public bool IsComposerBlocked => _isComposerBlocked;
+    /// <summary>
+    /// Raised when a group transitions between <see cref="GroupActivityState.Hot"/> and <see cref="GroupActivityState.Cold"/>
+    /// to prevent connection saturation across many groups.
+    /// </summary>
+    public event Action<GroupId, GroupActivityState>? GroupStateChanged;
+
+    public bool IsComposerBlocked => _isHashcashBlocked || _isModerationBlocked;
     public int? ActiveHashcashDifficultyBits => _activeHashcashDifficultyBits;
 
     public WhispernetClientFacade(
@@ -48,11 +55,24 @@ public sealed class WhispernetClientFacade
         GroupMeshService? meshService,
         DirectMessagingService? dmService)
     {
+        if (_meshService is not null)
+        {
+            _meshService.GroupStateChanged -= OnMeshGroupStateChanged;
+        }
+
         _session = session;
         _transport = transport;
         _meshService = meshService;
         _dmService = dmService;
+
+        if (_meshService is not null)
+        {
+            _meshService.GroupStateChanged += OnMeshGroupStateChanged;
+        }
     }
+
+    private void OnMeshGroupStateChanged(GroupId groupId, GroupActivityState state)
+        => GroupStateChanged?.Invoke(groupId, state);
 
     // =========================================================================
     // 1. ACCOUNT FUNCTIONS
@@ -75,12 +95,102 @@ public sealed class WhispernetClientFacade
 
     public void LockAccount()
     {
+        if (_meshService is not null)
+        {
+            _meshService.GroupStateChanged -= OnMeshGroupStateChanged;
+        }
+        bool wasBlocked = IsComposerBlocked;
+        _isHashcashBlocked = false;
+        _isModerationBlocked = false;
+        _activeHashcashDifficultyBits = null;
         _session = null;
         _transport = null;
         _meshService = null;
         _dmService = null;
+        if (wasBlocked)
+        {
+            ComposerBlockChanged?.Invoke(false, null);
+        }
         StatusChanged?.Invoke("Account locked.");
     }
+
+    public void SetComposerModerationBlocked(bool isBlocked)
+    {
+        bool prevEffective = IsComposerBlocked;
+        _isModerationBlocked = isBlocked;
+        bool nextEffective = IsComposerBlocked;
+        if (prevEffective != nextEffective)
+        {
+            ComposerBlockChanged?.Invoke(nextEffective, _isHashcashBlocked ? _activeHashcashDifficultyBits : null);
+        }
+    }
+
+    // =========================================================================
+    // 1b. GROUP HOT/COLD SATURATION CONTROL
+    // =========================================================================
+
+    /// <summary>
+    /// Reads the current <see cref="GroupActivityState"/> (<c>Hot</c> or <c>Cold</c>) of a group.
+    /// Used to prevent connection saturation when a peer belongs to many groups.
+    /// </summary>
+    public GroupActivityState GetGroupState(GroupId groupId)
+        => _meshService?.GetGroupState(groupId) ?? GroupActivityState.Cold;
+
+    /// <summary>
+    /// Returns a snapshot of <see cref="GroupActivityState"/> for all registered groups.
+    /// Used to prevent connection saturation when a peer belongs to many groups.
+    /// </summary>
+    public IReadOnlyDictionary<GroupId, GroupActivityState> GetAllGroupStates()
+        => _meshService?.GetAllGroupStates() ?? new Dictionary<GroupId, GroupActivityState>();
+
+    /// <summary>
+    /// Promotes a group to <see cref="GroupActivityState.Hot"/> (restoring its full adaptive ActiveView
+    /// and optionally requesting a bounded DAG catch-up sync across all channels of the group) while
+    /// cooling excess groups above the Hot threshold to prevent connection saturation.
+    /// </summary>
+    public async Task<GroupActivityState> SetGroupHotAsync(
+        GroupId groupId,
+        IEnumerable<ChatRoomDagState>? channelDags = null,
+        CancellationToken ct = default)
+    {
+        GroupMeshService mesh = RequireMesh();
+        mesh.SetGroupHot(groupId);
+
+        if (channelDags is not null &&
+            mesh.TryGetConversationState(groupId.Value, out NodeState? nodeState) &&
+            nodeState is not null)
+        {
+            List<ChatRoomDagState> dags = channelDags.ToList();
+            foreach (NodeId peer in nodeState.HyParView.ActiveView.Take(3))
+            {
+                foreach (ChatRoomDagState dag in dags)
+                {
+                    try
+                    {
+                        await mesh.SendDagSyncRequestAsync(
+                            peer,
+                            groupId,
+                            dag,
+                            ct,
+                            new ChannelId(dag.RoomIdHex)).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Best-effort catch-up request
+                    }
+                }
+            }
+        }
+
+        return mesh.GetGroupState(groupId);
+    }
+
+    /// <summary>
+    /// Demotes a group to <see cref="GroupActivityState.Cold"/> (retaining 2 active connections)
+    /// to prevent connection saturation.
+    /// </summary>
+    public void SetGroupCold(GroupId groupId)
+        => _meshService?.SetGroupCold(groupId);
 
     // =========================================================================
     // 2. GROUP & CHANNEL FUNCTIONS
@@ -211,6 +321,7 @@ public sealed class WhispernetClientFacade
             throw new InvalidOperationException($"Failed to append ChatEvent to DAG: {dagError}");
         }
 
+        mesh.SetGroupHot(group.GroupId);
         await mesh.BroadcastChatEventAsync(group.GroupId, evt, ct).ConfigureAwait(false);
         return evt;
     }
@@ -232,6 +343,90 @@ public sealed class WhispernetClientFacade
 
     public bool IgnoreGroupJoin(GroupId groupId, AuthorId requesterId)
         => _govService.IgnorePendingMember(groupId, requesterId);
+
+    public IReadOnlyDictionary<AuthorId, string> GetModerators(GroupGovernanceState group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return group.ActiveModerators;
+    }
+
+    public bool IsModerator(GroupGovernanceState group, AuthorId authorId)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return group.ActiveModerators.ContainsKey(authorId) ||
+               group.CurrentManifest.ModeratorPublicKeysSpkiBase64.ContainsKey(authorId);
+    }
+
+    public bool IsCurrentUserModerator(GroupGovernanceState group)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        return _session is not null && IsModerator(group, _session.Profile.AuthorId);
+    }
+
+    public async Task<ModerationAction> AddModeratorAsync(
+        GroupGovernanceState group,
+        AuthorId targetAuthorId,
+        string targetPublicKeySpkiBase64,
+        string reason = "Promoted to moderator",
+        NodeId? targetLastKnownNodeId = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        AccountSession session = RequireSession();
+        ModerationAction action = await _govService.SetModeratorRoleAsync(
+            session,
+            group,
+            targetAuthorId,
+            targetPublicKeySpkiBase64,
+            isModerator: true,
+            reason: reason,
+            targetLastKnownNodeId: targetLastKnownNodeId,
+            cancellationToken: ct).ConfigureAwait(false);
+
+        await _govService.SaveGroupToVaultAsync(session, group, cancellationToken: ct).ConfigureAwait(false);
+        if (_meshService is not null)
+        {
+            _meshService.RegisterGroup(group);
+            await _meshService.BroadcastSyncPayloadAsync(group.GroupId, ct).ConfigureAwait(false);
+        }
+        StatusChanged?.Invoke($"Added moderator {targetAuthorId} to '{group.CurrentManifest.Title}'.");
+        return action;
+    }
+
+    public async Task<ModerationAction> RemoveModeratorAsync(
+        GroupGovernanceState group,
+        AuthorId targetAuthorId,
+        string reason = "Demoted from moderator",
+        NodeId? targetLastKnownNodeId = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        AccountSession session = RequireSession();
+        string spki = group.ActiveModerators.TryGetValue(targetAuthorId, out string? existingSpki)
+            ? existingSpki
+            : (group.MemberStates.TryGetValue(targetAuthorId, out ModerationAction? act)
+                ? act.TargetPublicKeySpkiBase64
+                : string.Empty);
+
+        ModerationAction action = await _govService.SetModeratorRoleAsync(
+            session,
+            group,
+            targetAuthorId,
+            spki,
+            isModerator: false,
+            reason: reason,
+            targetLastKnownNodeId: targetLastKnownNodeId,
+            cancellationToken: ct).ConfigureAwait(false);
+
+        await _govService.SaveGroupToVaultAsync(session, group, cancellationToken: ct).ConfigureAwait(false);
+        if (_meshService is not null)
+        {
+            _meshService.RegisterGroup(group);
+            await _meshService.BroadcastSyncPayloadAsync(group.GroupId, ct).ConfigureAwait(false);
+        }
+        StatusChanged?.Invoke($"Removed moderator {targetAuthorId} from '{group.CurrentManifest.Title}'.");
+        return action;
+    }
 
     // =========================================================================
     // 3. TRUSTED_PEER & DIRECT MESSAGE FUNCTIONS
@@ -365,7 +560,7 @@ public sealed class WhispernetClientFacade
             return new HashcashStamp(0, 0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), contextBindingHex);
         }
 
-        _isComposerBlocked = true;
+        _isHashcashBlocked = true;
         _activeHashcashDifficultyBits = requiredBits;
         ComposerBlockChanged?.Invoke(true, requiredBits);
         StatusChanged?.Invoke($"Solving anti-spam Hashcash ({requiredBits}-bit memory-hard PoW)...");
@@ -379,9 +574,9 @@ public sealed class WhispernetClientFacade
         }
         finally
         {
-            _isComposerBlocked = false;
+            _isHashcashBlocked = false;
             _activeHashcashDifficultyBits = null;
-            ComposerBlockChanged?.Invoke(false, null);
+            ComposerBlockChanged?.Invoke(IsComposerBlocked, null);
         }
     }
 

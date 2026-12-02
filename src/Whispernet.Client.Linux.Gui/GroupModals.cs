@@ -253,42 +253,79 @@ public sealed partial class WhispernetGuiWindow
         }
         body.Add(actionsRow);
 
-        if(canModerate && !isSelf){
-            string targetHex = memberId.Value;
-            body.Add(new Label().Text("MODERATOR ACTIONS").FontSize(10).Bold().Foreground(ColAmber));
-            body.Add(
-                new StackPanel()
-                    .Horizontal()
-                    .Spacing(8)
-                    .Children(
+        if (canModerate && !isSelf)
+        {
+            GroupGovernanceState? activeGov = null;
+            bool isGroupOwner;
+            lock (_stateLock)
+            {
+                _governedGroups.TryGetValue(_activeGroupId, out activeGov);
+                isGroupOwner = _ownedGroupIds.Contains(_activeGroupId);
+            }
+
+            bool isTargetModerator = activeGov is not null && _facade.IsModerator(activeGov, memberId);
+
+            // Hide Silence/Ban options when a moderator views another active moderator (only group owner can moderate/demote mods)
+            if (isGroupOwner || !isTargetModerator)
+            {
+                string targetHex = memberId.Value;
+                body.Add(new Label().Text("MODERATOR ACTIONS").FontSize(10).Bold().Foreground(ColAmber));
+                body.Add(
+                    new StackPanel()
+                        .Horizontal()
+                        .Spacing(8)
+                        .Children(
+                            new Button()
+                                .Content("Admit")
+                                .Background(ColGreen)
+                                .Foreground(ColTextHeader)
+                                .FontSize(12)
+                                .Bold()
+                                .CornerRadius(5)
+                                .Padding(12, 6)
+                                .OnClick(() =>
+                                {
+                                    CloseGroupModal();
+                                    _ = ExecuteSlashCommandAsync($"mod admit {targetHex}");
+                                }),
+                            new Button()
+                                .Content("Silence")
+                                .Background(ColAmber)
+                                .Foreground(ColTextHeader)
+                                .FontSize(12)
+                                .Bold()
+                                .CornerRadius(5)
+                                .Padding(12, 6)
+                                .OnClick(() =>
+                                {
+                                    CloseGroupModal();
+                                    _ = ExecuteSlashCommandAsync($"mod silence {targetHex}");
+                                }),
+                            new Button()
+                                .Content("Ban")
+                                .Background(ColRed)
+                                .Foreground(ColTextHeader)
+                                .FontSize(12)
+                                .Bold()
+                                .CornerRadius(5)
+                                .Padding(12, 6)
+                                .OnClick(() =>
+                                {
+                                    CloseGroupModal();
+                                    _ = ExecuteSlashCommandAsync($"mod ban {targetHex}");
+                                })
+                        )
+                );
+            }
+
+            if (isGroupOwner && activeGov is not null)
+            {
+                body.Add(new Label().Text("ADMIN / MODERATOR ROLE").FontSize(10).Bold().Foreground(ColBlurple));
+                if (isTargetModerator)
+                {
+                    body.Add(
                         new Button()
-                            .Content("Admit")
-                            .Background(ColGreen)
-                            .Foreground(ColTextHeader)
-                            .FontSize(12)
-                            .Bold()
-                            .CornerRadius(5)
-                            .Padding(12, 6)
-                            .OnClick(() =>
-                            {
-                                CloseGroupModal();
-                                _ = ExecuteSlashCommandAsync($"mod admit {targetHex}");
-                            }),
-                        new Button()
-                            .Content("Silence")
-                            .Background(ColAmber)
-                            .Foreground(ColTextHeader)
-                            .FontSize(12)
-                            .Bold()
-                            .CornerRadius(5)
-                            .Padding(12, 6)
-                            .OnClick(() =>
-                            {
-                                CloseGroupModal();
-                                _ = ExecuteSlashCommandAsync($"mod silence {targetHex}");
-                            }),
-                        new Button()
-                            .Content("Ban")
+                            .Content("Demote Moderator")
                             .Background(ColRed)
                             .Foreground(ColTextHeader)
                             .FontSize(12)
@@ -298,10 +335,67 @@ public sealed partial class WhispernetGuiWindow
                             .OnClick(() =>
                             {
                                 CloseGroupModal();
-                                _ = ExecuteSlashCommandAsync($"mod ban {targetHex}");
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        await _facade.RemoveModeratorAsync(activeGov, memberId, targetLastKnownNodeId: nodeId).ConfigureAwait(false);
+                                        SetStatus($"Demoted {displayName} from moderator.");
+                                        _uiDirty = true;
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        SetStatus($"Demote moderator failed: {ex.Message}");
+                                    }
+                                });
                             })
-                    )
-            );
+                    );
+                }
+                else
+                {
+                    body.Add(
+                        new Button()
+                            .Content("Promote Moderator")
+                            .Background(ColBlurple)
+                            .Foreground(ColTextHeader)
+                            .FontSize(12)
+                            .Bold()
+                            .CornerRadius(5)
+                            .Padding(12, 6)
+                            .OnClick(() =>
+                            {
+                                CloseGroupModal();
+                                string? targetSpki = null;
+                                lock (_stateLock)
+                                {
+                                    if (activeGov.MemberStates.TryGetValue(memberId, out ModerationAction? act) &&
+                                        !string.IsNullOrWhiteSpace(act.TargetPublicKeySpkiBase64))
+                                    {
+                                        targetSpki = act.TargetPublicKeySpkiBase64;
+                                    }
+                                }
+                                if (string.IsNullOrWhiteSpace(targetSpki))
+                                {
+                                    SetStatus($"Missing public key for {displayName}; cannot promote to moderator.");
+                                    return;
+                                }
+                                _ = Task.Run(async () =>
+                                {
+                                    try
+                                    {
+                                        await _facade.AddModeratorAsync(activeGov, memberId, targetSpki, targetLastKnownNodeId: nodeId).ConfigureAwait(false);
+                                        SetStatus($"Promoted {displayName} to moderator.");
+                                        _uiDirty = true;
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        SetStatus($"Promote moderator failed: {ex.Message}");
+                                    }
+                                });
+                            })
+                    );
+                }
+            }
         }
 
         body.Add(

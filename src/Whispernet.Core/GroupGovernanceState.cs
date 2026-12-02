@@ -29,6 +29,9 @@ public sealed class GroupGovernanceState
     /// <summary>Dernier NodeId (EndpointId) connu pour chaque membre non banni du salon.</summary>
     public Dictionary<AuthorId, NodeId> KnownAuthorNodes { get; } = new();
 
+    /// <summary>Known display names (AuthorId -> Username) persisted with the group.</summary>
+    public Dictionary<AuthorId, string> KnownAuthorNames { get; } = new();
+
     public ulong MaxLamportClock { get; internal set; }
 
     public GroupGovernanceState(GroupManifest initialManifest)

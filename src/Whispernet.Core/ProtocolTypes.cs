@@ -164,6 +164,15 @@ public enum NodeRole
 }
 
 /// <summary>
+/// Runtime overlay state for a group, used to prevent connection saturation when a peer belongs to many groups.
+/// </summary>
+public enum GroupActivityState
+{
+    Hot = 0,
+    Cold = 1
+}
+
+/// <summary>
 /// Types de timers utilisés par l'orchestration Sans-I/O (HyParView + Plumtree).
 /// </summary>
 public abstract record TimerKind

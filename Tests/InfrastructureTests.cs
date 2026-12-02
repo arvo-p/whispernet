@@ -40,6 +40,9 @@ public static class InfrastructureTests
         await RunTestAsync("2.7 WhispernetClientFacade (Composer Block While Solving Hashcash)", TestFacadeComposerBlockWhileSolvingHashcashAsync);
         await RunTestAsync("2.8 TrustedpeerService (Retry Timer + Request/Response ACK + 7-Day TTL)", TestTrustedPeerRetryAckAndTtlAsync);
         await RunTestAsync("2.9 TrustedpeerService (Daily Salted Mutual TrustedPeer Sync & DM Relay Selection)", TestDailyMutualTrustedPeerSyncAndRelayAsync);
+        await RunTestAsync("2.10 GroupMeshService & WhispernetClientFacade (HOT/COLD Saturation Control)", TestGroupHotColdSaturationControlAsync);
+        await RunTestAsync("2.11 GroupMeshService (Group-Scoped Ban + Shared Connection Preservation + ComposerBlock)", TestGroupScopedBanAndComposerBlockAsync);
+        await RunTestAsync("2.12 WhispernetClientFacade (Add/Remove Moderator + Moderator-First Sync Order)", TestModeratorFacadeAndSyncOrderAsync);
 
         // Niveau 3 : Réseau réel Iroh QUIC + Mainline DHT (par NodeId seul)
         await RunTestAsync("3.1 Iroh QUIC + Discovery All (GroupMeshService 1-to-1)", TestRealIrohMainlineDhtDirectMessagingAsync);
@@ -1453,8 +1456,9 @@ public static class InfrastructureTests
         public bool HasActiveConnection(NodeId target) => _bus.TryGetValue(target, out ToggleableMeshTransport? peer) && peer.Online;
         public Task<bool> ConnectSmartAsync(NodeId target, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default)
             => Task.FromResult(HasActiveConnection(target));
+        public List<NodeId> ClosedConnections { get; } = new();
         public void StartAcceptLoop(Action<byte[]> onPayloadReceived, CancellationToken ct) => _onPacket = onPayloadReceived;
-        public void CloseConnection(NodeId target) { }
+        public void CloseConnection(NodeId target) => ClosedConnections.Add(target);
         public Task SendUniAsync(NodeId target, byte[] payload, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default)
         {
             if (!Online || !_bus.TryGetValue(target, out ToggleableMeshTransport? peer) || !peer.Online)
@@ -1468,6 +1472,260 @@ public static class InfrastructureTests
             => Task.FromResult<IReadOnlyList<byte[]>>(Array.Empty<byte[]>());
         public Task SubscribeGroupAsync(GroupId groupId, IEnumerable<NodeId> knownPeers, CancellationToken ct = default) => Task.CompletedTask;
         public void Dispose() { }
+    }
+
+    private static async Task TestModeratorFacadeAndSyncOrderAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_mod_facade_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var acct = new AccountService(tempRoot);
+            AccountProfile pAlice = await acct.CreateAccountAsync("Alice", null);
+            AccountProfile pBob = await acct.CreateAccountAsync("Bob", null);
+            AccountProfile pCarol = await acct.CreateAccountAsync("Carol", null);
+            using AccountSession sAlice = await acct.UnlockAccountAsync(pAlice.AuthorId, null);
+            using AccountSession sBob = await acct.UnlockAccountAsync(pBob.AuthorId, null);
+
+            var govService = new GroupGovernanceService(acct);
+            var chatService = new ChatEventService(acct);
+            var tpService = new TrustedpeerService(acct);
+            var facade = new WhispernetClientFacade(acct, govService, chatService, tpService);
+
+            var bus = new Dictionary<NodeId, ToggleableMeshTransport>();
+            var nAlice = new NodeId("mod-alice");
+            var nBob = new NodeId("mod-bob");
+            var nCarol = new NodeId("mod-carol");
+            using var tAlice = new ToggleableMeshTransport(nAlice, bus);
+            using var tBob = new ToggleableMeshTransport(nBob, bus);
+            using var tCarol = new ToggleableMeshTransport(nCarol, bus);
+            var mAlice = new GroupMeshService(tAlice);
+            var mCarol = new GroupMeshService(tCarol);
+            facade.AttachRuntime(sAlice, tAlice, mAlice, null);
+
+            GroupGovernanceState gAlice = await facade.CreateGroupAsync("Mod Group");
+            await facade.AddModeratorAsync(gAlice, pBob.AuthorId, pBob.PublicKeySpkiBase64, targetLastKnownNodeId: nBob);
+            Assert(facade.GetModerators(gAlice).ContainsKey(pBob.AuthorId), "Bob must be in ActiveModerators after AddModeratorAsync.");
+
+            // Bob (now moderator) silences Carol; ensure BuildSyncPayload orders PromoteModerator BEFORE MemberModeration
+            govService.SetMemberStatus(sBob, gAlice, pCarol.AuthorId, pCarol.PublicKeySpkiBase64, MemberStatus.Silenced, "mute", nCarol);
+            GroupRosterSyncPayload sync = mAlice.BuildSyncPayload(gAlice.GroupId);
+            int promoteIdx = -1;
+            int silenceIdx = -1;
+            for (int i = 0; i < sync.MemberActions.Count; i++)
+            {
+                if (sync.MemberActions[i].Kind == GovernanceActionKind.PromoteModerator)
+                {
+                    promoteIdx = i;
+                }
+                if (sync.MemberActions[i].TargetAuthorId == pCarol.AuthorId &&
+                    sync.MemberActions[i].Kind == GovernanceActionKind.MemberModeration)
+                {
+                    silenceIdx = i;
+                }
+            }
+            Assert(promoteIdx >= 0 && silenceIdx >= 0 && promoteIdx < silenceIdx,
+                $"PromoteModerator ({promoteIdx}) must precede MemberModeration ({silenceIdx}) in sync payload.");
+
+            // Even if MemberActions are shuffled (silence before promote), ApplySyncPayload must apply moderators first
+            var reversedSync = sync with { MemberActions = sync.MemberActions.Reverse().ToList() };
+            Assert(mCarol.ApplySyncPayload(reversedSync, acct.VerifySignature, out string? applyErr),
+                $"ApplySyncPayload failed: {applyErr}");
+            Assert(mCarol.TryGetGroupGovernanceState(gAlice.GroupId, out GroupGovernanceState? gCarol) &&
+                   gCarol is not null &&
+                   gCarol.ActiveModerators.ContainsKey(pBob.AuthorId) &&
+                   gCarol.GetMemberStatus(pCarol.AuthorId) == MemberStatus.Silenced,
+                "Carol's synced state must have Bob as moderator and Carol as Silenced.");
+
+            await facade.RemoveModeratorAsync(gAlice, pBob.AuthorId);
+            Assert(!facade.GetModerators(gAlice).ContainsKey(pBob.AuthorId), "Bob must be removed after RemoveModeratorAsync.");
+
+            // Verify a moderator cannot silence/ban another active moderator, and it only takes effect after demotion
+            using AccountSession sCarol = await acct.UnlockAccountAsync(pCarol.AuthorId, null);
+            await facade.AddModeratorAsync(gAlice, pBob.AuthorId, pBob.PublicKeySpkiBase64, targetLastKnownNodeId: nBob);
+            await facade.AddModeratorAsync(gAlice, pCarol.AuthorId, pCarol.PublicKeySpkiBase64, targetLastKnownNodeId: nCarol);
+            govService.SetMemberStatus(sAlice, gAlice, pBob.AuthorId, pBob.PublicKeySpkiBase64, MemberStatus.Admitted, "active", nBob);
+            govService.SetMemberStatus(sAlice, gAlice, pCarol.AuthorId, pCarol.PublicKeySpkiBase64, MemberStatus.Admitted, "active", nCarol);
+
+            // Carol (mod) tries to ban Bob (mod) at clock C -> ignored while Bob is still an active moderator
+            ModerationAction carolBansBob = govService.SignModerationAction(
+                sCarol, gAlice, pBob.AuthorId, pBob.PublicKeySpkiBase64, MemberStatus.Banned, "mod coup", nBob);
+            Assert(GroupGovernanceEngine.TryApplyModerationAction(gAlice, carolBansBob, acct.VerifySignature, out _, out _),
+                "Action should be ingested into log.");
+            Assert(gAlice.GetMemberStatus(pBob.AuthorId) == MemberStatus.Admitted,
+                "Active moderator Bob must NOT be banned by another moderator Carol.");
+
+            // Owner demotes Bob at an earlier/same clock (or Carol re-issues after demotion) -> now Bob is demoted and ban applies
+            await facade.RemoveModeratorAsync(gAlice, pBob.AuthorId);
+            ModerationAction carolBansDemotedBob = govService.SignModerationAction(
+                sCarol, gAlice, pBob.AuthorId, pBob.PublicKeySpkiBase64, MemberStatus.Banned, "after demote", nBob);
+            Assert(GroupGovernanceEngine.TryApplyModerationAction(gAlice, carolBansDemotedBob, acct.VerifySignature, out _, out _),
+                "Ban after demotion should succeed.");
+            Assert(gAlice.GetMemberStatus(pBob.AuthorId) == MemberStatus.Banned,
+                "Once Bob is demoted, Carol's ban must apply.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private static async Task TestGroupScopedBanAndComposerBlockAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_ban_scope_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var acct = new AccountService(tempRoot);
+            AccountProfile pAlice = await acct.CreateAccountAsync("Alice", null);
+            AccountProfile pBob = await acct.CreateAccountAsync("Bob", null);
+            using AccountSession sAlice = await acct.UnlockAccountAsync(pAlice.AuthorId, null);
+
+            var govService = new GroupGovernanceService(acct);
+            var chatService = new ChatEventService(acct);
+            var tpService = new TrustedpeerService(acct);
+            var facade = new WhispernetClientFacade(acct, govService, chatService, tpService);
+
+            var bus = new Dictionary<NodeId, ToggleableMeshTransport>();
+            var nAlice = new NodeId("ban-alice");
+            var nBob = new NodeId("ban-bob");
+            using var tAlice = new ToggleableMeshTransport(nAlice, bus);
+            using var tBob = new ToggleableMeshTransport(nBob, bus);
+            var mAlice = new GroupMeshService(tAlice);
+            var mBob = new GroupMeshService(tBob);
+            tAlice.StartAcceptLoop(mAlice.HandleIncomingPayload, CancellationToken.None);
+            tBob.StartAcceptLoop(mBob.HandleIncomingPayload, CancellationToken.None);
+
+            // Create Group A (Alice + Bob) and Group B (Alice + Bob)
+            GroupGovernanceState gA = await govService.CreateGroupAsync(sAlice, "Group A", creatorNodeId: nAlice);
+            GroupGovernanceState gB = await govService.CreateGroupAsync(sAlice, "Group B", creatorNodeId: nAlice);
+            govService.SetMemberStatus(sAlice, gA, pBob.AuthorId, pBob.PublicKeySpkiBase64, MemberStatus.Admitted, "join", nBob);
+            govService.SetMemberStatus(sAlice, gB, pBob.AuthorId, pBob.PublicKeySpkiBase64, MemberStatus.Admitted, "join", nBob);
+
+            mAlice.RegisterGroup(gA);
+            mAlice.RegisterGroup(gB);
+
+            // Ban Bob in Group A ONLY -> Bob still shares Group B, so physical connection MUST NOT close
+            govService.SetMemberStatus(sAlice, gA, pBob.AuthorId, pBob.PublicKeySpkiBase64, MemberStatus.Banned, "spam", nBob);
+            mAlice.RegisterGroup(gA);
+            Assert(mAlice.TryGetConversationState(gA.GroupId.Value, out NodeState? stateA) && !stateA!.HyParView.ActiveView.Contains(nBob),
+                "Banned Bob must be evicted from Group A ActiveView.");
+            Assert(!tAlice.ClosedConnections.Contains(nBob), "Physical connection to Bob must remain open while Group B is shared.");
+
+            // Group A DagSyncRequest from Bob must be dropped; Group B DagSyncRequest must still fire
+            var syncRequests = new List<GroupId>();
+            mAlice.DagSyncRequestReceived += req => syncRequests.Add(req.GroupId);
+            var emptyDagA = new ChatRoomDagState(ChannelId.DefaultGeneralFor(gA.GroupId).ToBytes());
+            var emptyDagB = new ChatRoomDagState(ChannelId.DefaultGeneralFor(gB.GroupId).ToBytes());
+            await mBob.SendDagSyncRequestAsync(nAlice, gA.GroupId, emptyDagA);
+            await mBob.SendDagSyncRequestAsync(nAlice, gB.GroupId, emptyDagB);
+            Assert(!syncRequests.Contains(gA.GroupId) && syncRequests.Contains(gB.GroupId),
+                "DagSyncRequest must be rejected only for Group A, not Group B.");
+
+            // Remove Bob from Group B as well (no shared groups, not trusted peer) -> banning/re-registering closes connection
+            govService.SetMemberStatus(sAlice, gB, pBob.AuthorId, pBob.PublicKeySpkiBase64, MemberStatus.Banned, "left", nBob);
+            mAlice.RegisterGroup(gB);
+            Assert(tAlice.ClosedConnections.Contains(nBob), "Physical connection to Bob must close when no groups/trusted-peer links remain.");
+
+            // Verify ComposerBlockChanged & IsComposerBlocked for Silenced/Banned moderation
+            var blockEvents = new List<(bool Blocked, int? Bits)>();
+            facade.ComposerBlockChanged += (b, bits) => blockEvents.Add((b, bits));
+            facade.SetComposerModerationBlocked(true);
+            Assert(facade.IsComposerBlocked, "IsComposerBlocked must be true when silenced/banned.");
+            facade.SetComposerModerationBlocked(false);
+            Assert(!facade.IsComposerBlocked, "IsComposerBlocked must be false when unblocked.");
+            Assert(blockEvents.Count == 2 && blockEvents[0] == (true, null) && blockEvents[1] == (false, null),
+                "ComposerBlockChanged must fire (true, null) then (false, null) on moderation block toggle.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private static async Task TestGroupHotColdSaturationControlAsync()
+    {
+        Assert(GroupMeshService.DefaultMaxHotGroups == 10, "DefaultMaxHotGroups must be 10.");
+        Assert(GroupMeshService.DefaultColdActiveViewSize == 2, "DefaultColdActiveViewSize must be 2.");
+
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_hotcold_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var accountService = new AccountService(tempRoot);
+            AccountProfile prof = await accountService.CreateAccountAsync("Alice", null);
+            using AccountSession session = await accountService.UnlockAccountAsync(prof.AuthorId, null);
+            var govService = new GroupGovernanceService(accountService);
+            var chatService = new ChatEventService(accountService);
+            var tpService = new TrustedpeerService(accountService);
+            var facade = new WhispernetClientFacade(accountService, govService, chatService, tpService);
+
+            var bus = new Dictionary<NodeId, ToggleableMeshTransport>();
+            using var transport = new ToggleableMeshTransport(new NodeId("self-node"), bus);
+            var mesh = new GroupMeshService(transport, maxHotGroups: 2, coldActiveViewSize: 2);
+            facade.AttachRuntime(session, transport, mesh, null);
+
+            var transitions = new List<(GroupId Id, GroupActivityState State)>();
+            facade.GroupStateChanged += (gid, st) => transitions.Add((gid, st));
+
+            var peers = new[]
+            {
+                new NodeId("p1"),
+                new NodeId("p2"),
+                new NodeId("p3"),
+                new NodeId("p4")
+            };
+
+            GroupGovernanceState g1 = await govService.CreateGroupAsync(session, "Group 1", creatorNodeId: transport.SelfId);
+            GroupGovernanceState g2 = await govService.CreateGroupAsync(session, "Group 2", creatorNodeId: transport.SelfId);
+            GroupGovernanceState g3 = await govService.CreateGroupAsync(session, "Group 3", creatorNodeId: transport.SelfId);
+
+            mesh.RegisterGroup(g1, peers);
+            await Task.Delay(15);
+            mesh.RegisterGroup(g2, peers);
+
+            // Below threshold (<= 2 Hot groups): EvaluateColdTransitions must NOT make any group dormant
+            int cooledBelow = mesh.EvaluateColdTransitions(DateTimeOffset.UtcNow.AddHours(2));
+            Assert(cooledBelow == 0, "Below MaxHotGroups threshold, no group should go Cold.");
+            Assert(facade.GetGroupState(g1.GroupId) == GroupActivityState.Hot && facade.GetGroupState(g2.GroupId) == GroupActivityState.Hot,
+                "Both groups must remain Hot below threshold.");
+
+            // Adding a 3rd group exceeds MaxHotGroups=2 -> LRU group (g1) transitions to Cold with 2 active connections kept
+            await Task.Delay(15);
+            mesh.RegisterGroup(g3, peers);
+            Assert(facade.GetGroupState(g1.GroupId) == GroupActivityState.Cold, "LRU group g1 should transition to Cold above threshold.");
+            Assert(facade.GetGroupState(g2.GroupId) == GroupActivityState.Hot && facade.GetGroupState(g3.GroupId) == GroupActivityState.Hot,
+                "g2 and g3 should remain Hot.");
+            Assert(mesh.TryGetConversationState(g1.GroupId.Value, out NodeState? g1State) &&
+                   g1State is not null &&
+                   g1State.HyParView.ActiveView.Count == 2,
+                $"Cold group g1 must keep 2 active connections, got {g1State?.HyParView.ActiveView.Count}.");
+            Assert(transitions.Any(t => t.Id == g1.GroupId && t.State == GroupActivityState.Cold),
+                "Facade.GroupStateChanged should fire Cold for g1.");
+
+            // Promote g1 back to Hot via Facade -> g1 becomes Hot (4 peers restored), g2 becomes Cold (2 peers kept)
+            GroupActivityState newState = await facade.SetGroupHotAsync(g1.GroupId);
+            Assert(newState == GroupActivityState.Hot, "SetGroupHotAsync must return Hot.");
+            Assert(mesh.TryGetConversationState(g1.GroupId.Value, out NodeState? g1Hot) &&
+                   g1Hot is not null &&
+                   g1Hot.HyParView.ActiveView.Count == 4,
+                $"Restored Hot group g1 should have 4 active connections, got {g1Hot?.HyParView.ActiveView.Count}.");
+            Assert(facade.GetGroupState(g2.GroupId) == GroupActivityState.Cold, "g2 should now be Cold.");
+            Assert(facade.GetAllGroupStates().Count == 3, "GetAllGroupStates should report all 3 groups.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
     }
 
     private static async Task TestDailyMutualTrustedPeerSyncAndRelayAsync()

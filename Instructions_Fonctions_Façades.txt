@@ -146,6 +146,25 @@ Explications des paramètres de AttachRuntime :
 - bool IgnoreGroupJoin(GroupId groupId, AuthorId requesterId)
     Removes a pending join request from the local moderation queue.
 
+- IReadOnlyDictionary<AuthorId, string> GetModerators(GroupGovernanceState group)
+    Returns the active moderators (AuthorId -> SPKI Base64) for the group.
+
+- bool IsModerator(GroupGovernanceState group, AuthorId authorId)
+    Returns true if the specified author is currently a moderator of the group.
+
+- bool IsCurrentUserModerator(GroupGovernanceState group)
+    Returns true if the currently unlocked user is a moderator of the group.
+
+- Task<ModerationAction> AddModeratorAsync(GroupGovernanceState group, AuthorId targetAuthorId,
+                                           string targetPublicKeySpkiBase64, string reason = "Promoted to moderator",
+                                           NodeId? targetLastKnownNodeId = null, CancellationToken ct = default)
+    Promotes a member to moderator (owner-signed), saves to vault, and broadcasts the updated moderator list.
+
+- Task<ModerationAction> RemoveModeratorAsync(GroupGovernanceState group, AuthorId targetAuthorId,
+                                              string reason = "Demoted from moderator",
+                                              NodeId? targetLastKnownNodeId = null, CancellationToken ct = default)
+    Demotes a moderator (owner-signed), saves to vault, and broadcasts the updated moderator list.
+
 --------------------------------------------------------------------------------
 4. TRUSTED PEER & DIRECT MESSAGE FUNCTIONS
 --------------------------------------------------------------------------------
@@ -222,4 +241,32 @@ Explications des paramètres de AttachRuntime :
 
 - IReadOnlyDictionary<(string PeerKey, TrafficClass Class), PeerTrafficWindow> GetPeerTrafficStats()
     Returns per-peer sliding-window counts, EWMA rate, and violation penalties.
+
+--------------------------------------------------------------------------------
+7. GROUP HOT / COLD CONNECTION SATURATION CONTROL
+--------------------------------------------------------------------------------
+Used to prevent connection saturation when a user belongs to many groups
+(default threshold: up to 10 Hot groups; below 10 groups no group goes Cold;
+Cold groups retain 2 active connections for wake-up traffic).
+
+- event Action<GroupId, GroupActivityState>? GroupStateChanged
+    Fires whenever a group transitions between GroupActivityState.Hot and
+    GroupActivityState.Cold to prevent connection saturation.
+
+- GroupActivityState GetGroupState(GroupId groupId)
+    Returns the current Hot or Cold state of a group.
+
+- IReadOnlyDictionary<GroupId, GroupActivityState> GetAllGroupStates()
+    Returns a snapshot of Hot/Cold states for all registered groups.
+
+- Task<GroupActivityState> SetGroupHotAsync(GroupId groupId, IEnumerable<ChatRoomDagState>? channelDags = null,
+                                            CancellationToken ct = default)
+    Promotes a group to Hot (restoring its full adaptive ActiveView and
+    optionally requesting a bounded DAG catch-up sync for all channels of
+    the group) and cools excess LRU groups above the Hot threshold to prevent
+    connection saturation.
+
+- void SetGroupCold(GroupId groupId)
+    Demotes a group to Cold (retaining 2 active connections and closing
+    unshared physical connections) to prevent connection saturation.
 ================================================================================

@@ -382,17 +382,82 @@ public static class GroupGovernanceEngine
         var ownerAuthorId = new AuthorId(Convert.ToHexStringLower(SHA256.HashData(ownerPubKey)));
 
         // 1. Tri topologique de Kahn sur le DAG de gouvernance
+        // Rejeu causal unifié du DAG de gouvernance (modérateurs + actions de modération)
+        state.ActiveModerators.Clear();
+        foreach ((AuthorId modId, string pubKey) in state.CurrentManifest.ModeratorPublicKeysSpkiBase64)
+        {
+            state.ActiveModerators[modId] = pubKey;
+        }
+
+        var previousBanned = state.MemberStates
+            .Where(kv => kv.Value.NewStatus == MemberStatus.Banned)
+            .Select(kv => kv.Key)
+            .ToHashSet();
+
+        state.MemberStates.Clear();
+        state.KnownAuthorNodes.Clear();
+
+        foreach (ModerationAction act in TopologicalSortDag(state.GovernanceLog, ownerAuthorId, state.GovernanceHeadIds))
+        {
+            bool isOwner = act.SignerAuthorId == ownerAuthorId;
+            if (act.Kind == GovernanceActionKind.PromoteModerator)
+            {
+                if (isOwner)
+                {
+                    state.ActiveModerators[act.TargetAuthorId] = act.TargetPublicKeySpkiBase64;
+                }
+            }
+            else if (act.Kind == GovernanceActionKind.DemoteModerator)
+            {
+                if (isOwner)
+                {
+                    state.ActiveModerators.Remove(act.TargetAuthorId);
+                }
+            }
+            else
+            {
+                // Ignorer automatiquement toute décision signée par un modérateur déjà révoqué à ce point du rejeu,
+                // ainsi que toute sanction (Silence/Ban) visant un modérateur actif tant qu'il n'est pas révoqué (sauf si signée par le propriétaire) !
+                bool targetProtectedMod = !isOwner &&
+                    act.NewStatus is MemberStatus.Silenced or MemberStatus.Banned &&
+                    state.ActiveModerators.ContainsKey(act.TargetAuthorId);
+                if (!targetProtectedMod && (isOwner || state.ActiveModerators.ContainsKey(act.SignerAuthorId)))
+                {
+                    state.MemberStates[act.TargetAuthorId] = act;
+                    if (act.NewStatus == MemberStatus.Banned)
+                    {
+                        if (!previousBanned.Contains(act.TargetAuthorId) && act.TargetLastKnownNodeId is NodeId bannedNode)
+                        {
+                            emitted.Add(new OutAction.NeighborDown(bannedNode));
+                            emitted.Add(new OutAction.CloseConnection(bannedNode));
+                        }
+                        state.KnownAuthorNodes.Remove(act.TargetAuthorId);
+                    }
+                    else if (act.TargetLastKnownNodeId is NodeId nodeId)
+                    {
+                        state.KnownAuthorNodes[act.TargetAuthorId] = nodeId;
+                    }
+                }
+            }
+        }
+    }
+
+    private static List<ModerationAction> TopologicalSortDag(
+        Dictionary<string, ModerationAction> log,
+        AuthorId ownerAuthorId,
+        HashSet<string>? headIdsOut)
+    {
         var inDegree = new Dictionary<string, int>(StringComparer.Ordinal);
         var childrenOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var referencedAsParent = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (string id in state.GovernanceLog.Keys)
+        foreach (string id in log.Keys)
         {
             inDegree[id] = 0;
             childrenOf[id] = new List<string>();
         }
 
-        foreach ((string childId, ModerationAction child) in state.GovernanceLog)
+        foreach ((string childId, ModerationAction child) in log)
         {
             if (child.Parents is null)
             {
@@ -402,7 +467,7 @@ public static class GroupGovernanceEngine
             foreach (string parentId in child.Parents)
             {
                 referencedAsParent.Add(parentId);
-                if (state.GovernanceLog.ContainsKey(parentId))
+                if (log.ContainsKey(parentId))
                 {
                     inDegree[childId]++;
                     childrenOf[parentId].Add(childId);
@@ -410,16 +475,18 @@ public static class GroupGovernanceEngine
             }
         }
 
-        state.GovernanceHeadIds.Clear();
-        foreach (string id in state.GovernanceLog.Keys)
+        if (headIdsOut is not null)
         {
-            if (!referencedAsParent.Contains(id))
+            headIdsOut.Clear();
+            foreach (string id in log.Keys)
             {
-                state.GovernanceHeadIds.Add(id);
+                if (!referencedAsParent.Contains(id))
+                {
+                    headIdsOut.Add(id);
+                }
             }
         }
 
-        // Priorité déterministe : (LamportClock, OwnerFirst=0 vs Mod=1, IssuedAtUtc, ActionId)
         var queue = new PriorityQueue<(string Id, ModerationAction Act), (ulong Clock, int AuthorityRank, long Ts, string Id)>(
             Comparer<(ulong Clock, int AuthorityRank, long Ts, string Id)>.Create(static (a, b) =>
             {
@@ -448,79 +515,31 @@ public static class GroupGovernanceEngine
         {
             if (deg == 0)
             {
-                ModerationAction act = state.GovernanceLog[id];
+                ModerationAction act = log[id];
                 int rank = act.SignerAuthorId == ownerAuthorId ? 0 : 1;
                 queue.Enqueue((id, act), (act.LamportClock, rank, act.IssuedAtUtc.UtcTicks, id));
             }
         }
 
-        // 2. Réinitialiser l'état dérivé depuis le manifeste puis rejouer l'historique trié
-        state.ActiveModerators.Clear();
-        foreach ((AuthorId modId, string pubKey) in state.CurrentManifest.ModeratorPublicKeysSpkiBase64)
-        {
-            state.ActiveModerators[modId] = pubKey;
-        }
-
-        var previousBanned = state.MemberStates
-            .Where(kv => kv.Value.NewStatus == MemberStatus.Banned)
-            .Select(kv => kv.Key)
-            .ToHashSet();
-
-        state.MemberStates.Clear();
-        state.KnownAuthorNodes.Clear();
-
+        var sorted = new List<ModerationAction>(log.Count);
         while (queue.Count > 0)
         {
             (string currentId, ModerationAction act) = queue.Dequeue();
-
-            bool isOwner = act.SignerAuthorId == ownerAuthorId;
-            if (act.Kind == GovernanceActionKind.PromoteModerator)
-            {
-                if (isOwner)
-                {
-                    state.ActiveModerators[act.TargetAuthorId] = act.TargetPublicKeySpkiBase64;
-                }
-            }
-            else if (act.Kind == GovernanceActionKind.DemoteModerator)
-            {
-                if (isOwner)
-                {
-                    state.ActiveModerators.Remove(act.TargetAuthorId);
-                }
-            }
-            else
-            {
-                // Ignorer automatiquement toute décision signée par un modérateur déjà révoqué à ce point du rejeu !
-                if (isOwner || state.ActiveModerators.ContainsKey(act.SignerAuthorId))
-                {
-                    state.MemberStates[act.TargetAuthorId] = act;
-                    if (act.NewStatus == MemberStatus.Banned)
-                    {
-                        if (!previousBanned.Contains(act.TargetAuthorId) && act.TargetLastKnownNodeId is NodeId bannedNode)
-                        {
-                            emitted.Add(new OutAction.NeighborDown(bannedNode));
-                            emitted.Add(new OutAction.CloseConnection(bannedNode));
-                        }
-                        state.KnownAuthorNodes.Remove(act.TargetAuthorId);
-                    }
-                    else if (act.TargetLastKnownNodeId is NodeId nodeId)
-                    {
-                        state.KnownAuthorNodes[act.TargetAuthorId] = nodeId;
-                    }
-                }
-            }
+            sorted.Add(act);
 
             foreach (string childId in childrenOf[currentId])
             {
                 inDegree[childId]--;
                 if (inDegree[childId] == 0)
                 {
-                    ModerationAction child = state.GovernanceLog[childId];
+                    ModerationAction child = log[childId];
                     int rank = child.SignerAuthorId == ownerAuthorId ? 0 : 1;
                     queue.Enqueue((childId, child), (child.LamportClock, rank, child.IssuedAtUtc.UtcTicks, childId));
                 }
             }
         }
+
+        return sorted;
     }
 
     private static bool TryResolveKnownSignerPublicKey(

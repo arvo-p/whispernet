@@ -23,7 +23,8 @@ public sealed record DirectChatMessage(
 public sealed record GroupRosterSyncPayload(
     GroupManifest Manifest,
     IReadOnlyList<ModerationAction> MemberActions,
-    NodeId? SenderNodeId = null);
+    NodeId? SenderNodeId = null,
+    IReadOnlyDictionary<string, string>? MemberDisplayNames = null);
 
 public enum GroupWirePacketKind
 {
@@ -110,11 +111,20 @@ public sealed class GroupMeshService
     public const byte TrustedPeerStreamId = 0x04;
     public const int MaxWirePayloadBytes = 2 * 1024 * 1024;
     public const string TrustedPeerMeshConversationId = "__whispernet_organic_trusted_peers__";
+    public const int DefaultMaxHotGroups = 10;
+    public const int DefaultColdActiveViewSize = 2;
+    public static readonly TimeSpan DefaultHotIdleTimeout = TimeSpan.FromMinutes(30);
 
     private readonly IMeshTransport _transport;
     private readonly IPeerCacheRepository? _peerCache;
+    private readonly int _maxHotGroups;
+    private readonly int _coldActiveViewSize;
+    private readonly TimeSpan _hotIdleTimeout;
     private readonly ConcurrentDictionary<string, NodeState> _conversations = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, GroupGovernanceState> _groupGovernance = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, GroupActivityState> _groupStates = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _groupLastActivityUtc = new(StringComparer.Ordinal);
+    private readonly object _saturationLock = new();
     private readonly HashcashRateLimiterState _rateLimiterState = new();
     private readonly object _rateLimitLock = new();
 
@@ -138,10 +148,30 @@ public sealed class GroupMeshService
     public event Action<HashcashChallengePacket>? HashcashChallengeReceived;
     public event Action<string, string>? SpamViolationDetected;
 
-    public GroupMeshService(IMeshTransport transport, IPeerCacheRepository? peerCache = null)
+    /// <summary>
+    /// Optional provider returning known display names (<c>AuthorId.Value -> Username</c>) for members
+    /// of a group so joining peers learn existing members' names during <see cref="GroupRosterSyncPayload"/>.
+    /// </summary>
+    public Func<GroupId, IReadOnlyDictionary<string, string>>? MemberDisplayNamesProvider { get; set; }
+
+    /// <summary>
+    /// Raised when a group transitions between <see cref="GroupActivityState.Hot"/> and <see cref="GroupActivityState.Cold"/>
+    /// to prevent connection saturation across many groups.
+    /// </summary>
+    public event Action<GroupId, GroupActivityState>? GroupStateChanged;
+
+    public GroupMeshService(
+        IMeshTransport transport,
+        IPeerCacheRepository? peerCache = null,
+        int maxHotGroups = DefaultMaxHotGroups,
+        int coldActiveViewSize = DefaultColdActiveViewSize,
+        TimeSpan? hotIdleTimeout = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _peerCache = peerCache;
+        _maxHotGroups = Math.Max(1, maxHotGroups);
+        _coldActiveViewSize = Math.Max(0, coldActiveViewSize);
+        _hotIdleTimeout = hotIdleTimeout is { TotalMilliseconds: > 0 } t ? t : DefaultHotIdleTimeout;
     }
 
     /// <summary>
@@ -183,22 +213,284 @@ public sealed class GroupMeshService
         _groupGovernance[key] = governanceState;
 
         var members = new HashSet<NodeId>(governanceState.GetRoomMemberEndpoints(_transport.SelfId));
+        var evictedBannedPeers = new List<NodeId>();
         if (_conversations.TryGetValue(key, out NodeState? existingState))
         {
             foreach (NodeId existingPeer in existingState.HyParView.ActiveView)
             {
-                members.Add(existingPeer);
+                if (IsNodeBannedInGroup(governanceState, existingPeer))
+                {
+                    evictedBannedPeers.Add(existingPeer);
+                }
+                else
+                {
+                    members.Add(existingPeer);
+                }
             }
         }
         if (bootstrapPeers is not null)
         {
             foreach (NodeId peer in bootstrapPeers)
             {
-                members.Add(peer);
+                if (!IsNodeBannedInGroup(governanceState, peer))
+                {
+                    members.Add(peer);
+                }
             }
         }
 
         RegisterConversation(key, members);
+        MarkGroupHotInternal(governanceState.GroupId, alreadyRegistered: true);
+
+        foreach (NodeId bannedPeer in evictedBannedPeers)
+        {
+            if (_conversations.TryGetValue(key, out NodeState? updatedState))
+            {
+                updatedState.HyParView.PassiveView.Remove(bannedPeer);
+            }
+            if (ShouldClosePhysicalConnection(bannedPeer, key))
+            {
+                _transport.CloseConnection(bannedPeer);
+            }
+        }
+    }
+
+    public bool IsNodeBannedInGroup(GroupGovernanceState govState, NodeId nodeId)
+    {
+        ArgumentNullException.ThrowIfNull(govState);
+        if (govState.GetRoomMemberEndpoints(_transport.SelfId).Contains(nodeId))
+        {
+            return false;
+        }
+
+        foreach ((AuthorId authorId, ModerationAction action) in govState.MemberStates)
+        {
+            if (action.TargetLastKnownNodeId == nodeId &&
+                govState.GetMemberStatus(authorId) == MemberStatus.Banned)
+            {
+                return true;
+            }
+        }
+
+        foreach ((AuthorId authorId, NodeId knownNode) in govState.KnownAuthorNodes)
+        {
+            if (knownNode == nodeId &&
+                govState.GetMemberStatus(authorId) == MemberStatus.Banned)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Reads the current Hot/Cold overlay state of a group (used to prevent connection saturation).
+    /// </summary>
+    public GroupActivityState GetGroupState(GroupId groupId)
+        => _groupStates.TryGetValue(groupId.Value, out GroupActivityState state)
+            ? state
+            : GroupActivityState.Cold;
+
+    /// <summary>
+    /// Returns a snapshot of Hot/Cold states for all registered groups (used to prevent connection saturation).
+    /// </summary>
+    public IReadOnlyDictionary<GroupId, GroupActivityState> GetAllGroupStates()
+    {
+        var result = new Dictionary<GroupId, GroupActivityState>(_groupStates.Count);
+        foreach ((string gid, GroupActivityState state) in _groupStates)
+        {
+            result[new GroupId(gid)] = state;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Promotes a group to <see cref="GroupActivityState.Hot"/> (restoring its full adaptive ActiveView)
+    /// and cools excess least-recently-active groups only if Hot groups exceed <see cref="_maxHotGroups"/>
+    /// to prevent connection saturation.
+    /// </summary>
+    public bool SetGroupHot(GroupId groupId)
+        => MarkGroupHotInternal(groupId, alreadyRegistered: false);
+
+    private bool MarkGroupHotInternal(GroupId groupId, bool alreadyRegistered)
+    {
+        string gid = groupId.Value;
+        bool transitionedToHot = false;
+        var cooledGroups = new List<GroupId>();
+
+        lock (_saturationLock)
+        {
+            _groupLastActivityUtc[gid] = DateTimeOffset.UtcNow;
+            bool wasCold = !_groupStates.TryGetValue(gid, out GroupActivityState prev) || prev == GroupActivityState.Cold;
+
+            if (wasCold)
+            {
+                if (!alreadyRegistered && _groupGovernance.TryGetValue(gid, out GroupGovernanceState? govState))
+                {
+                    var members = new HashSet<NodeId>(govState.GetRoomMemberEndpoints(_transport.SelfId));
+                    if (_conversations.TryGetValue(gid, out NodeState? existingState))
+                    {
+                        foreach (NodeId p in existingState.HyParView.ActiveView)
+                        {
+                            members.Add(p);
+                        }
+                        foreach (NodeId p in existingState.HyParView.PassiveView)
+                        {
+                            members.Add(p);
+                        }
+                    }
+                    RegisterConversation(gid, members);
+                }
+
+                _groupStates[gid] = GroupActivityState.Hot;
+                transitionedToHot = true;
+            }
+
+            // Never create dormant groups when total Hot groups <= _maxHotGroups
+            cooledGroups.AddRange(EnforceHotGroupLimitLocked(excludeGroupId: gid, nowUtc: null));
+        }
+
+        if (transitionedToHot)
+        {
+            GroupStateChanged?.Invoke(groupId, GroupActivityState.Hot);
+        }
+
+        foreach (GroupId cooled in cooledGroups)
+        {
+            GroupStateChanged?.Invoke(cooled, GroupActivityState.Cold);
+        }
+
+        return transitionedToHot;
+    }
+
+    /// <summary>
+    /// Demotes a group to <see cref="GroupActivityState.Cold"/> to prevent connection saturation,
+    /// keeping up to <see cref="_coldActiveViewSize"/> (2) active connections for wake-up traffic
+    /// and closing any remaining unshared physical connections.
+    /// </summary>
+    public bool SetGroupCold(GroupId groupId)
+    {
+        bool transitioned;
+        lock (_saturationLock)
+        {
+            transitioned = TransitionToColdLocked(groupId.Value);
+        }
+
+        if (transitioned)
+        {
+            GroupStateChanged?.Invoke(groupId, GroupActivityState.Cold);
+        }
+        return transitioned;
+    }
+
+    /// <summary>
+    /// Evaluates whether excess groups above <see cref="_maxHotGroups"/> should transition to Cold
+    /// to prevent connection saturation. Below <see cref="_maxHotGroups"/>, no groups are made dormant.
+    /// </summary>
+    public int EvaluateColdTransitions(DateTimeOffset? nowUtc = null)
+    {
+        DateTimeOffset now = nowUtc ?? DateTimeOffset.UtcNow;
+        List<GroupId> cooled;
+        lock (_saturationLock)
+        {
+            cooled = EnforceHotGroupLimitLocked(excludeGroupId: null, nowUtc: now);
+        }
+
+        foreach (GroupId gid in cooled)
+        {
+            GroupStateChanged?.Invoke(gid, GroupActivityState.Cold);
+        }
+        return cooled.Count;
+    }
+
+    private List<GroupId> EnforceHotGroupLimitLocked(string? excludeGroupId, DateTimeOffset? nowUtc)
+    {
+        List<string> hotGroups = _groupStates
+            .Where(kv => kv.Value == GroupActivityState.Hot)
+            .Select(static kv => kv.Key)
+            .ToList();
+
+        if (hotGroups.Count <= _maxHotGroups)
+        {
+            return new List<GroupId>();
+        }
+
+        int excess = hotGroups.Count - _maxHotGroups;
+        IEnumerable<string> candidates = hotGroups
+            .Where(gid => !string.Equals(gid, excludeGroupId, StringComparison.Ordinal))
+            .OrderByDescending(gid => nowUtc is DateTimeOffset n &&
+                _groupLastActivityUtc.TryGetValue(gid, out DateTimeOffset last) &&
+                (n - last) >= _hotIdleTimeout)
+            .ThenBy(gid => _groupLastActivityUtc.TryGetValue(gid, out DateTimeOffset last)
+                ? last
+                : DateTimeOffset.MinValue);
+
+        var cooled = new List<GroupId>(excess);
+        foreach (string gid in candidates.Take(excess))
+        {
+            if (TransitionToColdLocked(gid))
+            {
+                cooled.Add(new GroupId(gid));
+            }
+        }
+        return cooled;
+    }
+
+    private bool TransitionToColdLocked(string gid)
+    {
+        if (!_groupStates.TryGetValue(gid, out GroupActivityState cur) || cur == GroupActivityState.Cold)
+        {
+            return false;
+        }
+
+        _groupStates[gid] = GroupActivityState.Cold;
+
+        if (_conversations.TryGetValue(gid, out NodeState? nodeState))
+        {
+            // Keep up to _coldActiveViewSize (2) active connections, preferring peers already active in other Hot groups
+            var hotSharedPeers = new HashSet<NodeId>();
+            foreach ((string otherGid, NodeState otherState) in _conversations)
+            {
+                if (string.Equals(otherGid, gid, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+                if (_groupStates.TryGetValue(otherGid, out GroupActivityState st) && st == GroupActivityState.Cold)
+                {
+                    continue;
+                }
+                foreach (NodeId p in otherState.HyParView.ActiveView)
+                {
+                    hotSharedPeers.Add(p);
+                }
+            }
+
+            List<NodeId> retained = nodeState.HyParView.ActiveView
+                .OrderByDescending(p => hotSharedPeers.Contains(p))
+                .ThenBy(static p => p.Value, StringComparer.Ordinal)
+                .Take(_coldActiveViewSize)
+                .ToList();
+            var retainedSet = retained.ToHashSet();
+
+            var toEvict = nodeState.HyParView.ActiveView
+                .Where(p => !retainedSet.Contains(p))
+                .ToList();
+
+            foreach (NodeId peer in toEvict)
+            {
+                nodeState.HyParView.ActiveView.Remove(peer);
+                nodeState.HyParView.PassiveView.Add(peer);
+                nodeState.Plumtree.EagerPeers.Remove(peer);
+                nodeState.Plumtree.LazyPeers.Remove(peer);
+                if (ShouldClosePhysicalConnection(peer, gid))
+                {
+                    _transport.CloseConnection(peer);
+                }
+            }
+        }
+
+        return true;
     }
 
     public bool TryGetConversationState(string conversationId, out NodeState? state)
@@ -252,10 +544,36 @@ public sealed class GroupMeshService
             throw new KeyNotFoundException($"Group {groupId} is not registered.");
         }
 
+        // Share current moderator list updates (PromoteModerator / DemoteModerator) BEFORE MemberModeration logs
+        List<ModerationAction> orderedActions = govState.GovernanceLog.Values
+            .OrderBy(static a => a.Kind is GovernanceActionKind.PromoteModerator or GovernanceActionKind.DemoteModerator ? 0 : 1)
+            .ThenBy(static a => a.LamportClock)
+            .ToList();
+
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach ((AuthorId authorId, string displayName) in govState.KnownAuthorNames)
+        {
+            if (!string.IsNullOrWhiteSpace(displayName))
+            {
+                names[authorId.Value] = displayName;
+            }
+        }
+        if (MemberDisplayNamesProvider?.Invoke(groupId) is IReadOnlyDictionary<string, string> extraNames)
+        {
+            foreach ((string k, string v) in extraNames)
+            {
+                if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(v))
+                {
+                    names[k] = v;
+                }
+            }
+        }
+
         return new GroupRosterSyncPayload(
             govState.CurrentManifest,
-            govState.GovernanceLog.Values.ToList(),
-            _transport.SelfId);
+            orderedActions,
+            _transport.SelfId,
+            names);
     }
 
     /// <summary>
@@ -288,7 +606,12 @@ public sealed class GroupMeshService
 
         if (!govState.CurrentManifest.IsTerminated)
         {
-            foreach (ModerationAction action in payload.MemberActions.OrderBy(static a => a.LamportClock))
+            // Apply moderator list updates (PromoteModerator / DemoteModerator) BEFORE MemberModeration logs
+            IEnumerable<ModerationAction> ordered = payload.MemberActions
+                .OrderBy(static a => a.Kind is GovernanceActionKind.PromoteModerator or GovernanceActionKind.DemoteModerator ? 0 : 1)
+                .ThenBy(static a => a.LamportClock);
+
+            foreach (ModerationAction action in ordered)
             {
                 if (!GroupGovernanceEngine.TryApplyModerationAction(govState, action, verifySignature, out _, out error))
                 {
@@ -312,6 +635,17 @@ public sealed class GroupMeshService
                 }
             }
         }
+        if (payload.MemberDisplayNames is not null)
+        {
+            foreach ((string authorHex, string displayName) in payload.MemberDisplayNames)
+            {
+                if (!string.IsNullOrWhiteSpace(authorHex) && !string.IsNullOrWhiteSpace(displayName))
+                {
+                    govState.KnownAuthorNames[new AuthorId(authorHex)] = displayName;
+                }
+            }
+        }
+
         RegisterGroup(govState, bootstrap);
         error = null;
         return true;
@@ -458,6 +792,7 @@ public sealed class GroupMeshService
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(evt);
+        SetGroupHot(groupId);
 
         if (!_conversations.TryGetValue(groupId.Value, out NodeState? nodeState) ||
             nodeState.HyParView.ActiveView.Count == 0)
@@ -582,6 +917,7 @@ public sealed class GroupMeshService
         {
             return;
         }
+        SetGroupHot(groupId);
 
         GroupRosterSyncPayload syncPayload = BuildSyncPayload(groupId);
         var packet = new GroupWirePacket(GroupWirePacketKind.RosterSync, SyncPayload: syncPayload);
@@ -605,6 +941,7 @@ public sealed class GroupMeshService
         {
             return;
         }
+        SetGroupHot(groupId);
 
         var packet = new GroupWirePacket(GroupWirePacketKind.ModerationAction, ModerationAction: action);
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(packet);
@@ -774,6 +1111,10 @@ public sealed class GroupMeshService
                         return;
                     if (!EvaluateInboundRateLimit(packet.Chat.SenderId.Value, TrafficClass.HumanMessage, packet.Hashcash, packet.Chat.ConversationId).Allowed)
                         return;
+                    if (Guid.TryParse(packet.Chat.ConversationId, out _) || packet.Chat.ConversationId.Length == 64)
+                    {
+                        SetGroupHot(new GroupId(packet.Chat.ConversationId));
+                    }
                     DispatchChatMessage(packet.Chat);
                     return;
 
@@ -794,16 +1135,28 @@ public sealed class GroupMeshService
                 case GroupWirePacketKind.DagSyncRequest when packet.DagSyncRequest is not null:
                     if (_groupGovernance.TryGetValue(packet.DagSyncRequest.GroupId.Value, out GroupGovernanceState? reqGov))
                     {
+                        if (IsNodeBannedInGroup(reqGov, packet.DagSyncRequest.RequesterNodeId))
+                        {
+                            return;
+                        }
                         RegisterGroup(reqGov, new[] { packet.DagSyncRequest.RequesterNodeId });
                     }
                     DagSyncRequestReceived?.Invoke(packet.DagSyncRequest);
                     return;
 
                 case GroupWirePacketKind.DagSyncBatch when packet.DagSyncBatch is not null:
-                    if (packet.DagSyncBatch.SenderNodeId is NodeId batchSender &&
-                        _groupGovernance.TryGetValue(packet.DagSyncBatch.GroupId.Value, out GroupGovernanceState? batchGov))
+                    if (_groupGovernance.TryGetValue(packet.DagSyncBatch.GroupId.Value, out GroupGovernanceState? batchGov))
                     {
-                        RegisterGroup(batchGov, new[] { batchSender });
+                        if (packet.DagSyncBatch.SenderNodeId is NodeId senderCheck &&
+                            IsNodeBannedInGroup(batchGov, senderCheck))
+                        {
+                            return;
+                        }
+                        SetGroupHot(packet.DagSyncBatch.GroupId);
+                        if (packet.DagSyncBatch.SenderNodeId is NodeId batchSender)
+                        {
+                            RegisterGroup(batchGov, new[] { batchSender });
+                        }
                     }
                     DagSyncBatchReceived?.Invoke(packet.DagSyncBatch);
                     return;

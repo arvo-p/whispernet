@@ -270,6 +270,15 @@ public sealed partial class WhispernetGuiWindow
             {
                 SetStatus($"⏳ Solving anti-spam Hashcash ({b}-bit memory-hard PoW)...");
             }
+            else if (blocked)
+            {
+                SetStatus("Composer disabled: you are silenced or banned in this group.");
+            }
+            _uiDirty = true;
+        };
+        _facade.GroupStateChanged += (gid, state) =>
+        {
+            AddLog(GuiLogTheme.Group, $"[SATURATION] Group {ShortId(gid.Value)} -> {state}");
             _uiDirty = true;
         };
         _trustedPeerService.TrustedPeersChanged += () =>
@@ -630,12 +639,20 @@ public sealed partial class WhispernetGuiWindow
             _bottomComposerBorder.IsVisible = showComposer;
         }
 
+        bool isModBlocked = activePage == GuiWorkspacePage.Group &&
+                            activeGov is not null &&
+                            session is not null &&
+                            activeGov.GetMemberStatus(session.Profile.AuthorId) is MemberStatus.Silenced or MemberStatus.Banned;
+        _facade.SetComposerModerationBlocked(isModBlocked);
+
         bool canSend = isDaemonConnected && !_facade.IsComposerBlocked;
         if (_chatInputBox is not null)
         {
             _chatInputBox.IsEnabled = canSend;
             _chatInputBox.Placeholder(_facade.IsComposerBlocked
-                ? $"Solving anti-spam Hashcash ({_facade.ActiveHashcashDifficultyBits ?? 0}-bit PoW)..."
+                ? (_facade.ActiveHashcashDifficultyBits is int powBits
+                    ? $"Solving anti-spam Hashcash ({powBits}-bit memory-hard PoW)..."
+                    : "You are silenced or banned in this group.")
                 : (isDaemonConnected
                     ? "Message or type /command (/account, /group, /channel, /mod, /mesh, /trust)..."
                     : "whispernetd is not running — start the daemon to send messages"));

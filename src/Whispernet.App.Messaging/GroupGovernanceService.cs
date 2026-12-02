@@ -24,7 +24,8 @@ internal sealed record PersistedGroupVaultEntry(
     string? OwnerPrivateKeyPkcs8Base64,
     GroupManifest CurrentManifest,
     List<ModerationAction> MemberActions,
-    Dictionary<AuthorId, NodeId>? KnownAuthorNodes = null);
+    Dictionary<AuthorId, NodeId>? KnownAuthorNodes = null,
+    Dictionary<AuthorId, string>? KnownAuthorNames = null);
 
 /// <summary>
 /// Service applicatif gérant la création de groupes (paire ECDSA P-256 dédiée par groupe),
@@ -138,6 +139,7 @@ public sealed class GroupGovernanceService
                 throw new InvalidOperationException($"Failed to admit group creator: {error}");
             }
 
+            state.KnownAuthorNames[ownerSession.Profile.AuthorId] = ownerSession.Profile.Username;
             await SaveGroupToVaultAsync(
                 ownerSession,
                 state,
@@ -322,7 +324,8 @@ public sealed class GroupGovernanceService
         string targetPublicKeySpkiBase64,
         MemberStatus newStatus,
         string reason,
-        NodeId? targetLastKnownNodeId = null)
+        NodeId? targetLastKnownNodeId = null,
+        GovernanceActionKind kind = GovernanceActionKind.MemberModeration)
     {
         ArgumentNullException.ThrowIfNull(signerSession);
         ArgumentNullException.ThrowIfNull(state);
@@ -341,7 +344,7 @@ public sealed class GroupGovernanceService
             IssuedAtUtc: DateTimeOffset.UtcNow,
             SignatureBase64: string.Empty,
             Parents: parents,
-            Kind: GovernanceActionKind.MemberModeration);
+            Kind: kind);
 
         byte[] sig = _accountService.SignData(signerSession, unsigned.BuildSignableBytes());
         return unsigned with { SignatureBase64 = Convert.ToBase64String(sig) };
@@ -511,6 +514,11 @@ public sealed class GroupGovernanceService
         {
             error = "Invalid group join password.";
             return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.RequesterUsername))
+        {
+            state.KnownAuthorNames[request.RequesterAuthorId] = request.RequesterUsername.Trim();
         }
 
         if (currentStatus is MemberStatus.Admitted or MemberStatus.Silenced)
@@ -697,6 +705,78 @@ public sealed class GroupGovernanceService
         return action;
     }
 
+    /// <summary>
+    /// Promotes or demotes a moderator in the dedicated Moderator DAG (signed by the group authority key).
+    /// </summary>
+    public async Task<ModerationAction> SetModeratorRoleAsync(
+        AccountSession ownerSession,
+        GroupGovernanceState state,
+        AuthorId targetAuthorId,
+        string targetPublicKeySpkiBase64,
+        bool isModerator,
+        string reason,
+        NodeId? targetLastKnownNodeId = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(ownerSession);
+        ArgumentNullException.ThrowIfNull(state);
+
+        PersistedGroupVaultEntry entry = await LoadVaultEntryAsync(ownerSession, state.GroupId, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(entry.OwnerPrivateKeyPkcs8Base64))
+        {
+            throw new UnauthorizedAccessException("Current account does not hold the group authority private key.");
+        }
+
+        GovernanceActionKind kind = isModerator
+            ? GovernanceActionKind.PromoteModerator
+            : GovernanceActionKind.DemoteModerator;
+
+        byte[] privBytes = Convert.FromBase64String(entry.OwnerPrivateKeyPkcs8Base64);
+        using var groupKey = ECDsa.Create();
+        try
+        {
+            groupKey.ImportPkcs8PrivateKey(privBytes, out _);
+            (IReadOnlyList<string> parents, ulong nextClock) = state.PrepareNextGovernanceContext();
+            var ownerAuthorId = new AuthorId(Convert.ToHexStringLower(
+                SHA256.HashData(Convert.FromBase64String(state.CurrentManifest.OwnerPublicKeySpkiBase64))));
+            var unsigned = new ModerationAction(
+                GroupId: state.GroupId,
+                ManifestVersion: state.CurrentManifest.Version,
+                LamportClock: nextClock,
+                TargetAuthorId: targetAuthorId,
+                TargetPublicKeySpkiBase64: targetPublicKeySpkiBase64,
+                TargetLastKnownNodeId: targetLastKnownNodeId,
+                NewStatus: MemberStatus.Admitted,
+                SignerAuthorId: ownerAuthorId,
+                Reason: reason ?? string.Empty,
+                IssuedAtUtc: DateTimeOffset.UtcNow,
+                SignatureBase64: string.Empty,
+                Parents: parents,
+                Kind: kind);
+
+            byte[] sig = groupKey.SignData(unsigned.BuildSignableBytes(), HashAlgorithmName.SHA256);
+            ModerationAction action = unsigned with { SignatureBase64 = Convert.ToBase64String(sig) };
+
+            if (!GroupGovernanceEngine.TryApplyModerationAction(
+                    state,
+                    action,
+                    _accountService.VerifySignature,
+                    out _,
+                    out string? error))
+            {
+                throw new InvalidOperationException($"Moderator update rejected: {error}");
+            }
+
+            GroupGovernanceEngine.CompactGovernanceLog(state);
+            GovernanceStateChanged?.Invoke(state.GroupId);
+            return action;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(privBytes);
+        }
+    }
+
     public static bool VerifyJoinPassword(GroupManifest manifest, string? password)
     {
         if (!manifest.IsPasswordProtected)
@@ -742,7 +822,8 @@ public sealed class GroupGovernanceService
             OwnerPrivateKeyPkcs8Base64: effectiveOwnerKey,
             CurrentManifest: state.CurrentManifest,
             MemberActions: state.GovernanceLog.Values.ToList(),
-            KnownAuthorNodes: new Dictionary<AuthorId, NodeId>(state.KnownAuthorNodes));
+            KnownAuthorNodes: new Dictionary<AuthorId, NodeId>(state.KnownAuthorNodes),
+            KnownAuthorNames: new Dictionary<AuthorId, string>(state.KnownAuthorNames));
 
         byte[] jsonBytes = JsonSerializer.SerializeToUtf8Bytes(entry, JsonOptions);
         await _accountService.WriteVaultFileAsync(
@@ -777,6 +858,16 @@ public sealed class GroupGovernanceService
                     state.GetMemberStatus(authorId) is MemberStatus.Admitted or MemberStatus.Silenced)
                 {
                     state.KnownAuthorNodes[authorId] = nodeId;
+                }
+            }
+        }
+        if (entry.KnownAuthorNames is not null)
+        {
+            foreach ((AuthorId authorId, string displayName) in entry.KnownAuthorNames)
+            {
+                if (!string.IsNullOrWhiteSpace(displayName))
+                {
+                    state.KnownAuthorNames[authorId] = displayName;
                 }
             }
         }

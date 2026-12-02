@@ -19,6 +19,16 @@ public sealed partial class WhispernetGuiWindow
             string key = govState.GroupId.Value;
             _governedGroups[key] = govState;
             _groupTitles[key] = govState.CurrentManifest.Title;
+            foreach ((AuthorId authorId, string displayName) in govState.KnownAuthorNames)
+            {
+                if (!string.IsNullOrWhiteSpace(displayName))
+                {
+                    _knownAuthorNames[authorId] = displayName;
+                }
+            }
+            _activePage = GuiWorkspacePage.Group;
+            _activeDmPeerId = null;
+            _activeTab = GuiChannelTab.GeneralChat;
             _activeGroupId = key;
             _activeGroupTitle = govState.CurrentManifest.Title;
 
@@ -48,6 +58,32 @@ public sealed partial class WhispernetGuiWindow
         }
         _dmService?.RegisterContactsFromGroup(govState);
         _uiDirty = true;
+    }
+
+    private readonly HashSet<(string GroupId, NodeId Peer)> _rosterSyncedThisSession = new();
+
+    private IReadOnlyDictionary<string, string> BuildMemberDisplayNamesForGroup(GroupId groupId)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        lock (_stateLock)
+        {
+            if (_activeSession is not null)
+            {
+                names[_activeSession.Profile.AuthorId.Value] = _activeSession.Profile.Username;
+            }
+
+            if (_governedGroups.TryGetValue(groupId.Value, out GroupGovernanceState? govState))
+            {
+                foreach (AuthorId memberId in govState.MemberStates.Keys.Concat(govState.ActiveModerators.Keys))
+                {
+                    if (_knownAuthorNames.TryGetValue(memberId, out string? n) && !string.IsNullOrWhiteSpace(n))
+                    {
+                        names[memberId.Value] = n;
+                    }
+                }
+            }
+        }
+        return names;
     }
 
     private void TriggerBackgroundGroupSync(GroupGovernanceState govState)
@@ -88,8 +124,25 @@ public sealed partial class WhispernetGuiWindow
 
         foreach (NodeId target in targets)
         {
+            bool shouldSendRoster;
+            lock (_stateLock)
+            {
+                shouldSendRoster = _rosterSyncedThisSession.Add((govState.GroupId.Value, target));
+            }
+            GroupRosterSyncPayload? oneShotRoster = shouldSendRoster ? mesh.BuildSyncPayload(govState.GroupId) : null;
+
             _ = Task.Run(async () =>
             {
+                if (oneShotRoster is not null)
+                {
+                    try
+                    {
+                        await mesh.SendSyncPayloadAsync(target, oneShotRoster).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                    }
+                }
                 foreach ((ChannelId chId, ChatRoomDagState localDag) in channelDags)
                 {
                     try
@@ -714,6 +767,7 @@ public sealed partial class WhispernetGuiWindow
                     onlineTimeoutMs: 3000);
             }
             _directMesh = new GroupMeshService(_transport, _peerCache);
+            _directMesh.MemberDisplayNamesProvider = BuildMemberDisplayNamesForGroup;
 
             _directMesh.MessageReceived += msg =>
             {
@@ -730,6 +784,10 @@ public sealed partial class WhispernetGuiWindow
                 }
                 if (_governedGroups.TryGetValue(req.GroupId.Value, out GroupGovernanceState? govState))
                 {
+                    if (!string.IsNullOrWhiteSpace(req.RequesterUsername))
+                    {
+                        govState.KnownAuthorNames[req.RequesterAuthorId] = req.RequesterUsername.Trim();
+                    }
                     if (_govService.TryProcessJoinApprovalRequest(
                             govState, req, out string? err, out ModerationAction? autoAdmitted, _activeSession))
                     {
@@ -762,6 +820,19 @@ public sealed partial class WhispernetGuiWindow
                     _directMesh.TryGetGroupGovernanceState(sync.Manifest.GroupId, out GroupGovernanceState? syncedState) &&
                     syncedState is not null)
                 {
+                    if (sync.MemberDisplayNames is not null)
+                    {
+                        lock (_stateLock)
+                        {
+                            foreach ((string authorHex, string displayName) in sync.MemberDisplayNames)
+                            {
+                                if (!string.IsNullOrWhiteSpace(authorHex) && !string.IsNullOrWhiteSpace(displayName))
+                                {
+                                    _knownAuthorNames[new AuthorId(authorHex)] = displayName;
+                                }
+                            }
+                        }
+                    }
                     RegisterGovernedGroup(syncedState);
                     if (_activeSession is not null)
                     {
@@ -810,6 +881,14 @@ public sealed partial class WhispernetGuiWindow
             };
             _directMesh.DagSyncRequestReceived += req =>
             {
+                lock (_stateLock)
+                {
+                    if (_governedGroups.TryGetValue(req.GroupId.Value, out GroupGovernanceState? reqGov) &&
+                        _directMesh.IsNodeBannedInGroup(reqGov, req.RequesterNodeId))
+                    {
+                        return;
+                    }
+                }
                 RecordPeerSeen(req.RequesterNodeId);
                 string chKey = req.ChannelId is { IsValid: true } chId
                     ? chId.Value

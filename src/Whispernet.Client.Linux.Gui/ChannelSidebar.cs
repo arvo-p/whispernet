@@ -228,6 +228,11 @@ public sealed partial class WhispernetGuiWindow{
         }
         if (gov is not null)
         {
+            if (_directMesh is not null)
+            {
+                _ = _facade.SetGroupHotAsync(gov.GroupId);
+                _ = _directMesh.BroadcastSyncPayloadAsync(gov.GroupId);
+            }
             TriggerBackgroundGroupSync(gov);
             SetStatus($"Switched to room '{title}' (#{_activeChannelName}).");
         }

@@ -159,16 +159,10 @@ public static class ProphetRoutingEngine
             }
         }
 
-        // Priorité : pairs mutuels (groupe commun ou PRoPHET connu) + amis acceptés ; repli sur les autres pairs de groupe
-        var pool = new Dictionary<AuthorId, NodeId>(mutualPeers);
-        foreach ((AuthorId fid, NodeId fnid) in trustedPeerPeers)
-        {
-            pool.TryAdd(fid, fnid);
-        }
-        if (pool.Count == 0)
-        {
-            pool = anyGroupPeers;
-        }
+        // Priorité : pairs mutuels (groupe commun, ami mutuel ou PRoPHET connu) ; repli sur les autres pairs de confiance, puis les autres pairs de groupe
+        Dictionary<AuthorId, NodeId> pool = mutualPeers.Count > 0
+            ? mutualPeers
+            : (trustedPeerPeers.Count > 0 ? trustedPeerPeers : anyGroupPeers);
         if (pool.Count == 0)
         {
             return Array.Empty<RelayCandidateScore>();

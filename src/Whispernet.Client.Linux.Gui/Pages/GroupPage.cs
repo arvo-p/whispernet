@@ -321,9 +321,7 @@ public sealed partial class WhispernetGuiWindow
         AccountSession? session,
         IReadOnlyList<GuiPeerStatus> recentPeers)
     {
-        bool isModerator = session is not null &&
-            (activeGov.ActiveModerators.ContainsKey(session.Profile.AuthorId) ||
-             activeGov.CurrentManifest.ModeratorPublicKeysSpkiBase64.ContainsKey(session.Profile.AuthorId));
+        bool isModerator = _facade.IsCurrentUserModerator(activeGov);
         if (!isModerator && _activeRightTab == RightSidebarTab.PendingMod)
         {
             _activeRightTab = RightSidebarTab.Members;
@@ -443,9 +441,7 @@ public sealed partial class WhispernetGuiWindow
         if (_membersListStack is not null)
         {
             _membersListStack.Clear();
-            bool canModerate = session is not null &&
-                (activeGov.ActiveModerators.ContainsKey(session.Profile.AuthorId) ||
-                 activeGov.CurrentManifest.ModeratorPublicKeysSpkiBase64.ContainsKey(session.Profile.AuthorId));
+            bool canModerate = _facade.IsCurrentUserModerator(activeGov);
 
             var sortedMembers = activeGov.MemberStates
                 .Select(kv =>
@@ -477,11 +473,13 @@ public sealed partial class WhispernetGuiWindow
                 bool isOnline = entry.IsOnline;
                 NodeId? memberNodeId = entry.NodeId;
                 bool isSelf = session is not null && session.Profile.AuthorId == memberId;
+                bool isMod = _facade.GetModerators(activeGov).ContainsKey(memberId);
                 string statusDot = isOnline ? "● " : "○ ";
+                string modTag = isMod ? " [MOD]" : string.Empty;
 
                 _membersListStack.Add(
                     new Button()
-                        .Content($"{statusDot}{displayName}{(st == MemberStatus.Admitted ? string.Empty : $"  [{st}]")}")
+                        .Content($"{statusDot}{displayName}{modTag}{(st == MemberStatus.Admitted ? string.Empty : $"  [{st}]")}")
                         .StretchHorizontal()
                         .Background(ColCardBg)
                         .Foreground(isOnline ? ColGreen : ColTextMuted)
