@@ -8,7 +8,7 @@
 
 1. **Lire le Plan d'implémentation** : avant d'écrire du code, consultez le document d'architecture dans [`Rapports/`](Rapports/) :
    - [`Rapports/Plan_d_implementation_1.0.pdf`](Rapports/Plan_d_implementation_1.0.pdf).
-   - Surtout lire l'Introduction, ce n'est pas essentiel de connaître le reste.
+   - Surtout lire l'Introduction.
 
 2. **Tester le prototype P2P** [`Tests/`](Tests/) pour vérifier que tout est bien configuré. Consultez [`Tests/README.md`](Tests/README.md) pour lancer la démo automatisée à 3 pairs ou une session interactive `host` / `join`.
 
