@@ -12,7 +12,7 @@
 
 2. **Tester le prototype P2P** [`Tests/`](Tests/) pour vérifier que tout est bien configuré. Consultez [`Tests/README.md`](Tests/README.md) pour lancer la démo automatisée à 3 pairs ou une session interactive `host` / `join`.
 
-3. **Lire la documentation sur les fonctions façades** : [`Rapports/Manuel_Façades.pdf`](Rapport/Manuel_Façades.pdf) contient l'explication des fonctions qui interfacent la librairie du projet, ça permet facilement intégrer l'interface graphique au projet. J'espère que le document est suffisamment claire.
+3. **Lire la documentation sur les fonctions façades** : [`Rapports/Manuel_Façades.pdf`](Rapports/Manuel_Façades.pdf) contient l'explication des fonctions qui interfacent la librairie du projet, ça permet facilement intégrer l'interface graphique au projet. J'espère que le document est suffisamment claire.
 
 ---
 
