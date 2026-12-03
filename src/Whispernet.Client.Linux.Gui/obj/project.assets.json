@@ -544,6 +544,9 @@
         "framework": ".NETCoreApp,Version=v10.0",
         "dependencies": {
           "Whispernet.Core": "1.0.0",
+          "Whispernet.Daemon.Client": "1.0.0",
+          "Whispernet.Daemon.Contracts": "1.0.0",
+          "Whispernet.Storage.Sqlite": "1.0.0",
           "Whispernet.Transport.Iroh": "1.0.0"
         },
         "compile": {
@@ -589,6 +592,19 @@
         },
         "runtime": {
           "bin/placeholder/Whispernet.Daemon.Contracts.dll": {}
+        }
+      },
+      "Whispernet.Storage.Sqlite/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "Whispernet.Core": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Whispernet.Storage.Sqlite.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Whispernet.Storage.Sqlite.dll": {}
         }
       },
       "Whispernet.Transport.Iroh/1.0.0": {
@@ -1204,6 +1220,11 @@
       "type": "project",
       "path": "../Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj",
       "msbuildProject": "../Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj"
+    },
+    "Whispernet.Storage.Sqlite/1.0.0": {
+      "type": "project",
+      "path": "../Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj",
+      "msbuildProject": "../Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj"
     },
     "Whispernet.Transport.Iroh/1.0.0": {
       "type": "project",

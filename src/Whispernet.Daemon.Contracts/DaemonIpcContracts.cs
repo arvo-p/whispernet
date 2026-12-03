@@ -20,7 +20,11 @@ public sealed record DaemonStatusDto(
     string SelfTicket,
     int OnlinePeerCount,
     int HeldDtnBundleCount,
-    long UptimeSeconds);
+    long UptimeSeconds,
+    PeerAvailabilityState Availability = PeerAvailabilityState.Open);
+
+public sealed record SetAvailabilityRequest(
+    PeerAvailabilityState State);
 
 public sealed record RegisterWatchTagsRequest(
     AuthorId AuthorId,
@@ -61,7 +65,9 @@ public enum DaemonIpcMessageKind
     IncomingPacketEvent = 11,
     PeerSeenEvent = 12,
     ShutdownRequest = 13,
-    ShutdownResponse = 14
+    ShutdownResponse = 14,
+    SetAvailabilityRequest = 15,
+    SetAvailabilityResponse = 16
 }
 
 /// <summary>
@@ -79,7 +85,8 @@ public sealed record DaemonIpcEnvelope(
     SubscribeGroupRequest? SubscribeGroup = null,
     NodeId? ConnectTargetNodeId = null,
     DaemonIncomingPacketDto? IncomingPacket = null,
-    DaemonPeerSeenDto? PeerSeen = null);
+    DaemonPeerSeenDto? PeerSeen = null,
+    SetAvailabilityRequest? SetAvailability = null);
 
 public static class DaemonIpcFraming{
     public const int MaxFrameBytes = 16 * 1024 * 1024;

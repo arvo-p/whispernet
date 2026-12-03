@@ -159,12 +159,29 @@ public sealed class LinuxDBusServer : IAsyncDisposable{
 						Reader reader = context.Request.GetBodyReader();
 						string groupId = reader.ReadString();
 						string[] peers = reader.ReadArrayOfString();
-						bool ok = await _host.SubscribeGroupAsync(new SubscribeGroupRequest(
+						IReadOnlyList<byte[]> buffered = await _host.SubscribeGroupAsync(new SubscribeGroupRequest(
 							new GroupId(groupId),
 							peers.Select(static p => new NodeId(p)).ToList())).ConfigureAwait(false);
 
+						using MessageWriter writer = context.CreateReplyWriter("aay");
+						ArrayStart outer = writer.WriteArrayStart(DBusType.Array);
+						foreach (byte[] pkt in buffered)
+						{
+							writer.WriteArray(pkt);
+						}
+						writer.WriteArrayEnd(outer);
+						context.Reply(writer.CreateMessage());
+						break;
+					}
+
+					case "SetAvailability":
+					{
+						Reader reader = context.Request.GetBodyReader();
+						int stateInt = reader.ReadInt32();
+						_host.SetAvailability((PeerAvailabilityState)stateInt);
+
 						using MessageWriter writer = context.CreateReplyWriter("b");
-						writer.WriteBool(ok);
+						writer.WriteBool(true);
 						context.Reply(writer.CreateMessage());
 						break;
 					}

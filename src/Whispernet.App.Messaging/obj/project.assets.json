@@ -2,6 +2,19 @@
   "version": 3,
   "targets": {
     "net10.0": {
+      "Tmds.DBus.Protocol/0.95.2": {
+        "type": "package",
+        "compile": {
+          "lib/net9.0/Tmds.DBus.Protocol.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net9.0/Tmds.DBus.Protocol.dll": {
+            "related": ".xml"
+          }
+        }
+      },
       "N0.IrohNet/1.0.0": {
         "type": "project",
         "framework": ".NETCoreApp,Version=v10.0",
@@ -22,6 +35,47 @@
           "bin/placeholder/Whispernet.Core.dll": {}
         }
       },
+      "Whispernet.Daemon.Client/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "Tmds.DBus.Protocol": "0.95.2",
+          "Whispernet.Core": "1.0.0",
+          "Whispernet.Daemon.Contracts": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Whispernet.Daemon.Client.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Whispernet.Daemon.Client.dll": {}
+        }
+      },
+      "Whispernet.Daemon.Contracts/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "Whispernet.Core": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Whispernet.Daemon.Contracts.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Whispernet.Daemon.Contracts.dll": {}
+        }
+      },
+      "Whispernet.Storage.Sqlite/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "Whispernet.Core": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Whispernet.Storage.Sqlite.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Whispernet.Storage.Sqlite.dll": {}
+        }
+      },
       "Whispernet.Transport.Iroh/1.0.0": {
         "type": "project",
         "framework": ".NETCoreApp,Version=v10.0",
@@ -39,6 +93,29 @@
     }
   },
   "libraries": {
+    "Tmds.DBus.Protocol/0.95.2": {
+      "sha512": "4zlJSYYZGCKnF5xE1L5VEm5YsfjLTz5jlWBgvBxHA7yk8Lnys/6WWpeD+CWmNm4QmawR+x0xIbGGZNcMxcy8nQ==",
+      "type": "package",
+      "path": "tmds.dbus.protocol/0.95.2",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon_128.png",
+        "lib/net6.0/Tmds.DBus.Protocol.dll",
+        "lib/net6.0/Tmds.DBus.Protocol.xml",
+        "lib/net8.0/Tmds.DBus.Protocol.dll",
+        "lib/net8.0/Tmds.DBus.Protocol.xml",
+        "lib/net9.0/Tmds.DBus.Protocol.dll",
+        "lib/net9.0/Tmds.DBus.Protocol.xml",
+        "lib/netstandard2.0/Tmds.DBus.Protocol.dll",
+        "lib/netstandard2.0/Tmds.DBus.Protocol.xml",
+        "lib/netstandard2.1/Tmds.DBus.Protocol.dll",
+        "lib/netstandard2.1/Tmds.DBus.Protocol.xml",
+        "tmds.dbus.protocol.0.95.2.nupkg.sha512",
+        "tmds.dbus.protocol.nuspec"
+      ]
+    },
     "N0.IrohNet/1.0.0": {
       "type": "project",
       "path": "../../N0.IrohNet/N0.IrohNet/N0.IrohNet.csproj",
@@ -49,6 +126,21 @@
       "path": "../Whispernet.Core/Whispernet.Core.csproj",
       "msbuildProject": "../Whispernet.Core/Whispernet.Core.csproj"
     },
+    "Whispernet.Daemon.Client/1.0.0": {
+      "type": "project",
+      "path": "../Whispernet.Daemon.Client/Whispernet.Daemon.Client.csproj",
+      "msbuildProject": "../Whispernet.Daemon.Client/Whispernet.Daemon.Client.csproj"
+    },
+    "Whispernet.Daemon.Contracts/1.0.0": {
+      "type": "project",
+      "path": "../Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj",
+      "msbuildProject": "../Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj"
+    },
+    "Whispernet.Storage.Sqlite/1.0.0": {
+      "type": "project",
+      "path": "../Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj",
+      "msbuildProject": "../Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj"
+    },
     "Whispernet.Transport.Iroh/1.0.0": {
       "type": "project",
       "path": "../Whispernet.Transport.Iroh/Whispernet.Transport.Iroh.csproj",
@@ -58,6 +150,9 @@
   "projectFileDependencyGroups": {
     "net10.0": [
       "Whispernet.Core >= 1.0.0",
+      "Whispernet.Daemon.Client >= 1.0.0",
+      "Whispernet.Daemon.Contracts >= 1.0.0",
+      "Whispernet.Storage.Sqlite >= 1.0.0",
       "Whispernet.Transport.Iroh >= 1.0.0"
     ]
   },
@@ -88,6 +183,15 @@
           "projectReferences": {
             "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/Whispernet.Core.csproj": {
               "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/Whispernet.Core.csproj"
+            },
+            "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Client/Whispernet.Daemon.Client.csproj": {
+              "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Client/Whispernet.Daemon.Client.csproj"
+            },
+            "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj": {
+              "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj"
+            },
+            "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj": {
+              "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj"
             },
             "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Transport.Iroh/Whispernet.Transport.Iroh.csproj": {
               "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Transport.Iroh/Whispernet.Transport.Iroh.csproj"

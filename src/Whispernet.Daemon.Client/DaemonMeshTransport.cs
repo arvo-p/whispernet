@@ -113,6 +113,36 @@ public sealed class DaemonMeshTransport : IMeshTransport
         DaemonStatusDto status = await GetStatusAsync(ct).ConfigureAwait(false);
         SelfId = new NodeId(status.SelfNodeId);
         SelfTicket = status.SelfTicket;
+
+        try
+        {
+            await SetAvailabilityAsync(PeerAvailabilityState.Open, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+    }
+
+    public async Task SetAvailabilityAsync(PeerAvailabilityState state, CancellationToken ct = default)
+    {
+        if (_pipeStream is not null)
+        {
+            await SendPipeRequestAsync(
+                new DaemonIpcEnvelope(
+                    DaemonIpcMessageKind.SetAvailabilityRequest,
+                    Guid.NewGuid(),
+                    SetAvailability: new SetAvailabilityRequest(state)),
+                ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (_dbusConn is DBusConnection conn)
+        {
+            await CallDBusMethodAsync(conn, "SetAvailability", "i", (ref MessageWriter writer) =>
+            {
+                writer.WriteInt32((int)state);
+            }, static (Message reply, object? _) => reply.GetBodyReader().ReadBool()).ConfigureAwait(false);
+        }
     }
 
     public async Task<DaemonStatusDto> GetStatusAsync(CancellationToken ct = default)
@@ -176,23 +206,41 @@ public sealed class DaemonMeshTransport : IMeshTransport
     public async Task SubscribeGroupAsync(GroupId groupId, IEnumerable<NodeId> knownPeers, CancellationToken ct = default)
     {
         List<NodeId> list = knownPeers.ToList();
+        IReadOnlyList<byte[]> buffered;
         if (_pipeStream is not null)
         {
-            await SendPipeRequestAsync(
+            DaemonIpcEnvelope resp = await SendPipeRequestAsync(
                 new DaemonIpcEnvelope(
                     DaemonIpcMessageKind.SubscribeGroupRequest,
                     Guid.NewGuid(),
                     SubscribeGroup: new SubscribeGroupRequest(groupId, list)),
                 ct).ConfigureAwait(false);
-            return;
+            buffered = resp.MatchedBundles ?? Array.Empty<byte[]>();
+        }
+        else
+        {
+            DBusConnection conn = _dbusConn ?? throw new InvalidOperationException("Daemon D-Bus connection is not open.");
+            buffered = await CallDBusMethodAsync(conn, "SubscribeGroup", "sas", (ref MessageWriter writer) =>
+            {
+                writer.WriteString(groupId.Value);
+                writer.WriteArray(list.Select(static p => p.Value).ToArray());
+            }, static (Message reply, object? _) =>
+            {
+                Reader reader = reply.GetBodyReader();
+                ArrayEnd outer = reader.ReadArrayStart(DBusType.Array);
+                var packets = new List<byte[]>();
+                while (reader.HasNext(outer))
+                {
+                    packets.Add(reader.ReadArrayOfByte());
+                }
+                return (IReadOnlyList<byte[]>)packets;
+            }).ConfigureAwait(false);
         }
 
-        DBusConnection conn = _dbusConn ?? throw new InvalidOperationException("Daemon D-Bus connection is not open.");
-        await CallDBusMethodAsync(conn, "SubscribeGroup", "sas", (ref MessageWriter writer) =>
+        foreach (byte[] pkt in buffered)
         {
-            writer.WriteString(groupId.Value);
-            writer.WriteArray(list.Select(static p => p.Value).ToArray());
-        }, static (Message reply, object? _) => reply.GetBodyReader().ReadBool()).ConfigureAwait(false);
+            _onPayloadReceived?.Invoke(pkt);
+        }
     }
 
     public bool HasActiveConnection(NodeId target) => false;
@@ -359,6 +407,16 @@ public sealed class DaemonMeshTransport : IMeshTransport
             return;
         }
         _disposed = true;
+        try
+        {
+            SetAvailabilityAsync(PeerAvailabilityState.HybernatingMode)
+                .WaitAsync(TimeSpan.FromMilliseconds(300))
+                .GetAwaiter()
+                .GetResult();
+        }
+        catch
+        {
+        }
         _incomingSub?.Dispose();
         _peerSeenSub?.Dispose();
         _dbusConn?.Dispose();

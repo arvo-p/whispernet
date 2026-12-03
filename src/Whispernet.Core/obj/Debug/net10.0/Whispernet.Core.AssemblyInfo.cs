@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Whispernet.Core")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+cb57e002142db6867a998851e13ef7ecb27e8782")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7f77112358002557a1320b4d65e35ae858e4fa74")]
 [assembly: System.Reflection.AssemblyProductAttribute("Whispernet.Core")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Whispernet.Core")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

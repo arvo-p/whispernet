@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Whispernet.Core/Whispernet.Core.csproj" />
+    <Project Path="src/Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj" />
     <Project Path="src/Whispernet.Transport.Iroh/Whispernet.Transport.Iroh.csproj" />
     <Project Path="src/Whispernet.App.Messaging/Whispernet.App.Messaging.csproj" />
     <Project Path="src/Whispernet.MeetingNode/Whispernet.MeetingNode.csproj" />

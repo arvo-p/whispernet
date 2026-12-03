@@ -467,6 +467,12 @@ public static class Program
             return await InfrastructureTests.RunAllAsync();
         }
 
+        if (args[0].Equals("security-tests", StringComparison.OrdinalIgnoreCase) ||
+            args[0].Equals("security-test", StringComparison.OrdinalIgnoreCase))
+        {
+            return await SecuritySignatureTests.RunAllAsync();
+        }
+
         if (args[0].Equals("test-37", StringComparison.OrdinalIgnoreCase))
         {
             await InfrastructureTests.TestTwoDaemonsTrustedPeerAndGroupSyncAsync();
@@ -503,6 +509,7 @@ public static class Program
         Console.WriteLine("Iroh.NET P2P Group Messaging Test App");
         Console.WriteLine("Usage:");
         Console.WriteLine("  dotnet run -- test-all                   # Run all unit, SQLite, and real Iroh/DHT tests");
+        Console.WriteLine("  dotnet run -- security-test              # Run adversarial signature security tests");
         Console.WriteLine("  dotnet run -- demo                       # Run an automated 3-peer group chat test (Alice, Bob, Charlie)");
         Console.WriteLine("  dotnet run -- host <YourName>            # Host a group chat room and print the invite ticket");
         Console.WriteLine("  dotnet run -- join <YourName> <Ticket>   # Join an existing group chat room using its ticket");

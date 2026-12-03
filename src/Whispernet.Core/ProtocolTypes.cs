@@ -173,6 +173,59 @@ public enum GroupActivityState
 }
 
 /// <summary>
+/// Advertised connection availability of a peer for a group or daemon node.
+/// </summary>
+public enum PeerAvailabilityState
+{
+    /// <summary>Node/UI is active and accepts its full connection budget.</summary>
+    Open = 0,
+    /// <summary>Node is conserving connections (daemon-only / Cold); connecting peers should prefer Open peers once up to MaxHybernatingPeersInActiveView are present.</summary>
+    HybernatingMode = 1
+}
+
+public enum GroupWirePacketKind
+{
+    None = 0,
+    Chat = 1,
+    JoinRequest = 2,
+    RosterSync = 3,
+    ModerationAction = 4,
+    DagSyncRequest = 5,
+    DagSyncBatch = 6,
+    DirectMessage = 7,
+    DirectMessageAck = 8,
+    TypingIndicator = 9,
+    DtnBundle = 10,
+    DtnTagQuery = 11,
+    TrustedPeerRequest = 12,
+    TrustedPeerResponse = 13,
+    TrustedPeerRemove = 14,
+    OrganicAppPayload = 15,
+    HashcashChallenge = 16,
+    TrustedPeerPacketAck = 17,
+    MutualTrustedPeerSync = 18,
+    PeerAvailabilityNotice = 19,
+    GroupPeerDiscoveryRequest = 20,
+    GroupDigestSync = 21
+}
+
+public sealed record ReferredGroupPeer(
+    NodeId NodeId,
+    PeerAvailabilityState Availability);
+
+public sealed record PeerAvailabilityNoticePacket(
+    GroupId? GroupId,
+    NodeId SenderNodeId,
+    PeerAvailabilityState State,
+    DateTimeOffset SentAtUtc,
+    IReadOnlyList<ReferredGroupPeer>? SuggestedPeers = null);
+
+public sealed record GroupPeerDiscoveryRequestPacket(
+    GroupId GroupId,
+    NodeId RequesterNodeId,
+    DateTimeOffset SentAtUtc);
+
+/// <summary>
 /// Types de timers utilisés par l'orchestration Sans-I/O (HyParView + Plumtree).
 /// </summary>
 public abstract record TimerKind

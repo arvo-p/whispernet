@@ -24,30 +24,13 @@ public sealed record GroupRosterSyncPayload(
     GroupManifest Manifest,
     IReadOnlyList<ModerationAction> MemberActions,
     NodeId? SenderNodeId = null,
-    IReadOnlyDictionary<string, string>? MemberDisplayNames = null);
+    IReadOnlyDictionary<string, string>? MemberDisplayNames = null,
+    PeerAvailabilityState? SenderAvailability = null,
+    bool ManifestOmitted = false);
 
-public enum GroupWirePacketKind
-{
-    None = 0,
-    Chat = 1,
-    JoinRequest = 2,
-    RosterSync = 3,
-    ModerationAction = 4,
-    DagSyncRequest = 5,
-    DagSyncBatch = 6,
-    DirectMessage = 7,
-    DirectMessageAck = 8,
-    TypingIndicator = 9,
-    DtnBundle = 10,
-    DtnTagQuery = 11,
-    TrustedPeerRequest = 12,
-    TrustedPeerResponse = 13,
-    TrustedPeerRemove = 14,
-    OrganicAppPayload = 15,
-    HashcashChallenge = 16,
-    TrustedPeerPacketAck = 17,
-    MutualTrustedPeerSync = 18
-}
+public sealed record GroupDigestSyncPacket(
+    GroupStateDigest Digest,
+    NodeId SenderNodeId);
 
 public sealed record OrganicAppPacket(
     string AppId,
@@ -96,7 +79,11 @@ public sealed record GroupWirePacket(
     HashcashStamp? Hashcash = null,
     HashcashChallengePacket? HashcashChallenge = null,
     TrustedPeerPacketAck? TrustedPeerPacketAck = null,
-    MutualTrustedPeerSyncPacket? MutualTrustedPeerSync = null);
+    MutualTrustedPeerSyncPacket? MutualTrustedPeerSync = null,
+    PeerAvailabilityNoticePacket? PeerAvailability = null,
+    PeerAvailabilityState? SenderAvailability = null,
+    GroupPeerDiscoveryRequestPacket? PeerDiscoveryRequest = null,
+    GroupDigestSyncPacket? GroupDigest = null);
 
 /// <summary>
 /// Service unifié de messagerie de groupe avec topologie adaptative :
@@ -117,13 +104,17 @@ public sealed class GroupMeshService
 
     private readonly IMeshTransport _transport;
     private readonly IPeerCacheRepository? _peerCache;
+    private readonly ConnectionBudgetConfig _budgetConfig;
     private readonly int _maxHotGroups;
     private readonly int _coldActiveViewSize;
     private readonly TimeSpan _hotIdleTimeout;
+    private readonly int _maxHybernatingPeersInActiveView;
     private readonly ConcurrentDictionary<string, NodeState> _conversations = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, GroupGovernanceState> _groupGovernance = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, GroupActivityState> _groupStates = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _groupLastActivityUtc = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string GroupId, NodeId Peer), PeerAvailabilityState> _peerAvailability = new();
+    private readonly ConcurrentDictionary<NodeId, PeerAvailabilityState> _nodeAvailability = new();
     private readonly object _saturationLock = new();
     private readonly HashcashRateLimiterState _rateLimiterState = new();
     private readonly object _rateLimitLock = new();
@@ -160,18 +151,134 @@ public sealed class GroupMeshService
     /// </summary>
     public event Action<GroupId, GroupActivityState>? GroupStateChanged;
 
+    /// <summary>
+    /// Raised when a remote peer advertises a change in <see cref="PeerAvailabilityState"/>
+    /// (<see cref="PeerAvailabilityState.Open"/> or <see cref="PeerAvailabilityState.HybernatingMode"/>).
+    /// </summary>
+    public event Action<GroupId?, NodeId, PeerAvailabilityState>? PeerAvailabilityChanged;
+
+    /// <summary>
+    /// Raised when a peer or daemon refers known group peers via <see cref="PeerAvailabilityNoticePacket.SuggestedPeers"/>.
+    /// </summary>
+    public event Action<GroupId, IReadOnlyList<ReferredGroupPeer>>? GroupPeersReferred;
+
     public GroupMeshService(
         IMeshTransport transport,
         IPeerCacheRepository? peerCache = null,
-        int maxHotGroups = DefaultMaxHotGroups,
-        int coldActiveViewSize = DefaultColdActiveViewSize,
-        TimeSpan? hotIdleTimeout = null)
+        int? maxHotGroups = null,
+        int? coldActiveViewSize = null,
+        TimeSpan? hotIdleTimeout = null,
+        ConnectionBudgetConfig? budgetConfig = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _peerCache = peerCache;
-        _maxHotGroups = Math.Max(1, maxHotGroups);
-        _coldActiveViewSize = Math.Max(0, coldActiveViewSize);
-        _hotIdleTimeout = hotIdleTimeout is { TotalMilliseconds: > 0 } t ? t : DefaultHotIdleTimeout;
+        _budgetConfig = budgetConfig ?? ConnectionBudgetConfig.Default;
+        _maxHotGroups = Math.Max(1, maxHotGroups ?? _budgetConfig.MaxHotGroups);
+        _coldActiveViewSize = Math.Max(0, coldActiveViewSize ?? _budgetConfig.ColdActiveViewSize);
+        _hotIdleTimeout = hotIdleTimeout is { TotalMilliseconds: > 0 } t
+            ? t
+            : (_budgetConfig.HotIdleTimeout.TotalMilliseconds > 0 ? _budgetConfig.HotIdleTimeout : DefaultHotIdleTimeout);
+        _maxHybernatingPeersInActiveView = Math.Max(0, _budgetConfig.MaxHybernatingPeersInActiveView);
+    }
+
+    /// <summary>
+    /// Returns the known availability state of a peer for a group (defaults to <see cref="PeerAvailabilityState.Open"/>).
+    /// </summary>
+    public PeerAvailabilityState GetPeerAvailability(GroupId groupId, NodeId peer)
+    {
+        if (_peerAvailability.TryGetValue((groupId.Value, peer), out PeerAvailabilityState groupState))
+        {
+            return groupState;
+        }
+        return _nodeAvailability.TryGetValue(peer, out PeerAvailabilityState nodeState)
+            ? nodeState
+            : PeerAvailabilityState.Open;
+    }
+
+    /// <summary>
+    /// Records the advertised availability state of a peer (globally if <paramref name="groupId"/> is null, or per-group).
+    /// </summary>
+    public void SetPeerAvailability(GroupId? groupId, NodeId peer, PeerAvailabilityState state)
+    {
+        if (string.IsNullOrWhiteSpace(peer.Value) || peer == _transport.SelfId)
+        {
+            return;
+        }
+
+        if (groupId is GroupId gid && !string.IsNullOrWhiteSpace(gid.Value))
+        {
+            _peerAvailability[(gid.Value, peer)] = state;
+            if (_groupGovernance.TryGetValue(gid.Value, out GroupGovernanceState? gov) &&
+                _conversations.TryGetValue(gid.Value, out NodeState? existing))
+            {
+                var allKnown = existing.HyParView.ActiveView
+                    .Concat(existing.HyParView.PassiveView)
+                    .Distinct()
+                    .ToList();
+                RegisterConversation(gid.Value, allKnown);
+                if (GetGroupState(gid) == GroupActivityState.Cold)
+                {
+                    SetGroupCold(gid);
+                }
+            }
+        }
+        else
+        {
+            _nodeAvailability[peer] = state;
+        }
+
+        PeerAvailabilityChanged?.Invoke(groupId, peer, state);
+    }
+
+    /// <summary>
+    /// Returns up to <paramref name="maxPeers"/> preferred peers for syncing a group,
+    /// prioritizing <see cref="PeerAvailabilityState.Open"/> peers and capping
+    /// <see cref="PeerAvailabilityState.HybernatingMode"/> peers to <see cref="ConnectionBudgetConfig.MaxHybernatingPeersInActiveView"/>.
+    /// </summary>
+    public IReadOnlyList<NodeId> GetPreferredSyncPeers(GroupId groupId, int maxPeers = 3)
+    {
+        if (!_conversations.TryGetValue(groupId.Value, out NodeState? nodeState))
+        {
+            return Array.Empty<NodeId>();
+        }
+
+        var candidates = nodeState.HyParView.ActiveView
+            .Concat(nodeState.HyParView.PassiveView)
+            .Where(p => p != _transport.SelfId)
+            .Distinct()
+            .ToList();
+
+        var open = new List<NodeId>();
+        var hibernating = new List<NodeId>();
+        foreach (NodeId p in candidates)
+        {
+            if (GetPeerAvailability(groupId, p) == PeerAvailabilityState.HybernatingMode)
+            {
+                hibernating.Add(p);
+            }
+            else
+            {
+                open.Add(p);
+            }
+        }
+
+        var result = new List<NodeId>(Math.Min(maxPeers, candidates.Count));
+        foreach (NodeId p in open)
+        {
+            if (result.Count >= maxPeers) break;
+            result.Add(p);
+        }
+
+        int hibernatingAdded = 0;
+        foreach (NodeId p in hibernating)
+        {
+            if (result.Count >= maxPeers) break;
+            if (hibernatingAdded >= _maxHybernatingPeersInActiveView && open.Count > 0) break;
+            result.Add(p);
+            hibernatingAdded++;
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -185,12 +292,44 @@ public sealed class GroupMeshService
         var distinctMembers = memberIds
             .Where(id => id != _transport.SelfId)
             .Distinct()
-            .ToHashSet();
+            .ToList();
 
         var nodeState = new NodeState(_transport.SelfId, NodeRole.Peer, HyParViewConfig.AdaptiveGroupDefaults);
+        var gid = new GroupId(conversationId);
+        var openMembers = new List<NodeId>();
+        var hibernatingMembers = new List<NodeId>();
+
         foreach (NodeId member in distinctMembers)
         {
-            nodeState.HyParView.ActiveView.Add(member);
+            if (GetPeerAvailability(gid, member) == PeerAvailabilityState.HybernatingMode)
+            {
+                hibernatingMembers.Add(member);
+            }
+            else
+            {
+                openMembers.Add(member);
+            }
+        }
+
+        foreach (NodeId open in openMembers)
+        {
+            nodeState.HyParView.ActiveView.Add(open);
+        }
+
+        // Allow up to MaxHybernatingPeersInActiveView (default 2) HybernatingMode peers in ActiveView
+        // so hibernating daemons still receive group updates; look elsewhere for Open peers beyond that.
+        int hibernatingInActive = 0;
+        foreach (NodeId hib in hibernatingMembers)
+        {
+            if (hibernatingInActive < _maxHybernatingPeersInActiveView || openMembers.Count == 0 && hibernatingInActive == 0)
+            {
+                nodeState.HyParView.ActiveView.Add(hib);
+                hibernatingInActive++;
+            }
+            else
+            {
+                nodeState.HyParView.PassiveView.Add(hib);
+            }
         }
 
         var actions = new List<OutAction>();
@@ -535,9 +674,13 @@ public sealed class GroupMeshService
     }
 
     /// <summary>
-    /// Construit le paquet de synchronisation complet (manifeste + liste des membres admis/modérés).
+    /// Construit le paquet de synchronisation complet ou partiel (manifeste, modérateurs, membres).
     /// </summary>
-    public GroupRosterSyncPayload BuildSyncPayload(GroupId groupId)
+    public GroupRosterSyncPayload BuildSyncPayload(
+        GroupId groupId,
+        bool includeManifest = true,
+        bool includeModerators = true,
+        bool includeMembers = true)
     {
         if (!_groupGovernance.TryGetValue(groupId.Value, out GroupGovernanceState? govState))
         {
@@ -546,34 +689,54 @@ public sealed class GroupMeshService
 
         // Share current moderator list updates (PromoteModerator / DemoteModerator) BEFORE MemberModeration logs
         List<ModerationAction> orderedActions = govState.GovernanceLog.Values
+            .Where(a =>
+            {
+                bool isModAction = a.Kind is GovernanceActionKind.PromoteModerator or GovernanceActionKind.DemoteModerator;
+                return isModAction ? includeModerators : includeMembers;
+            })
             .OrderBy(static a => a.Kind is GovernanceActionKind.PromoteModerator or GovernanceActionKind.DemoteModerator ? 0 : 1)
             .ThenBy(static a => a.LamportClock)
             .ToList();
 
-        var names = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach ((AuthorId authorId, string displayName) in govState.KnownAuthorNames)
+        Dictionary<string, string>? names = null;
+        if (includeMembers)
         {
-            if (!string.IsNullOrWhiteSpace(displayName))
+            names = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach ((AuthorId authorId, string displayName) in govState.KnownAuthorNames)
             {
-                names[authorId.Value] = displayName;
-            }
-        }
-        if (MemberDisplayNamesProvider?.Invoke(groupId) is IReadOnlyDictionary<string, string> extraNames)
-        {
-            foreach ((string k, string v) in extraNames)
-            {
-                if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(v))
+                if (!string.IsNullOrWhiteSpace(displayName))
                 {
-                    names[k] = v;
+                    names[authorId.Value] = displayName;
+                }
+            }
+            if (MemberDisplayNamesProvider?.Invoke(groupId) is IReadOnlyDictionary<string, string> extraNames)
+            {
+                foreach ((string k, string v) in extraNames)
+                {
+                    if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(v))
+                    {
+                        names[k] = v;
+                    }
                 }
             }
         }
 
+        GroupManifest manifestToSend = includeManifest
+            ? govState.CurrentManifest
+            : govState.CurrentManifest with
+            {
+                IconWebpBase64 = null,
+                Channels = Array.Empty<GroupChannel>(),
+                OwnerSignatureBase64 = string.Empty,
+                ModeratorPublicKeysSpkiBase64 = new Dictionary<AuthorId, string>()
+            };
+
         return new GroupRosterSyncPayload(
-            govState.CurrentManifest,
+            manifestToSend,
             orderedActions,
             _transport.SelfId,
-            names);
+            names,
+            ManifestOmitted: !includeManifest);
     }
 
     /// <summary>
@@ -589,6 +752,11 @@ public sealed class GroupMeshService
         GroupId groupId = payload.Manifest.GroupId;
         if (!_groupGovernance.TryGetValue(groupId.Value, out GroupGovernanceState? govState))
         {
+            if (payload.ManifestOmitted)
+            {
+                error = "Partial RosterSync received for unknown group.";
+                return false;
+            }
             if (!GroupGovernanceEngine.TryValidateManifest(payload.Manifest, verifySignature, out error))
             {
                 return false;
@@ -596,7 +764,7 @@ public sealed class GroupMeshService
             govState = new GroupGovernanceState(payload.Manifest);
             _groupGovernance[groupId.Value] = govState;
         }
-        else if (payload.Manifest.Version > govState.CurrentManifest.Version)
+        else if (!payload.ManifestOmitted && payload.Manifest.Version > govState.CurrentManifest.Version)
         {
             if (!GroupGovernanceEngine.TryApplyManifest(govState, payload.Manifest, verifySignature, out error))
             {
@@ -1125,7 +1293,24 @@ public sealed class GroupMeshService
                     return;
 
                 case GroupWirePacketKind.RosterSync when packet.SyncPayload is not null:
+                    if (packet.SyncPayload.SenderNodeId is NodeId syncSender &&
+                        packet.SyncPayload.SenderAvailability is PeerAvailabilityState rosterAvail)
+                    {
+                        SetPeerAvailability(packet.SyncPayload.Manifest.GroupId, syncSender, rosterAvail);
+                    }
                     RosterSyncReceived?.Invoke(packet.SyncPayload);
+                    return;
+
+                case GroupWirePacketKind.PeerAvailabilityNotice when packet.PeerAvailability is not null:
+                    HandlePeerAvailabilityNotice(packet.PeerAvailability);
+                    return;
+
+                case GroupWirePacketKind.GroupPeerDiscoveryRequest when packet.PeerDiscoveryRequest is not null:
+                    _ = HandleGroupPeerDiscoveryRequestAsync(packet.PeerDiscoveryRequest);
+                    return;
+
+                case GroupWirePacketKind.GroupDigestSync when packet.GroupDigest is not null:
+                    _ = HandleGroupDigestSyncAsync(packet.GroupDigest);
                     return;
 
                 case GroupWirePacketKind.ModerationAction when packet.ModerationAction is not null:
@@ -1174,10 +1359,14 @@ public sealed class GroupMeshService
                     return;
 
                 case GroupWirePacketKind.DtnBundle when packet.DtnBundle is not null:
+                    if (!EvaluateInboundRateLimit(packet.DtnBundle.BlindRoutingTagHex, TrafficClass.DtnRelay, packet.Hashcash, packet.DtnBundle.BundleId.ToString("N")).Allowed)
+                        return;
                     DtnBundleReceived?.Invoke(packet.DtnBundle);
                     return;
 
                 case GroupWirePacketKind.DtnTagQuery when packet.DtnTagQuery is not null:
+                    if (!EvaluateInboundRateLimit(packet.DtnTagQuery.RequesterNodeId.Value, TrafficClass.DtnRelay, packet.Hashcash, packet.DtnTagQuery.RequesterNodeId.Value).Allowed)
+                        return;
                     DtnTagQueryReceived?.Invoke(packet.DtnTagQuery);
                     return;
 
@@ -1232,5 +1421,185 @@ public sealed class GroupMeshService
         }
 
         MessageReceived?.Invoke(msg);
+    }
+
+    public async Task SendGroupDigestAsync(
+        NodeId targetPeer,
+        GroupId groupId,
+        CancellationToken ct = default)
+    {
+        GroupStateDigest digest = BuildGroupDigest(groupId);
+        var packet = new GroupWirePacket(
+            GroupWirePacketKind.GroupDigestSync,
+            GroupDigest: new GroupDigestSyncPacket(digest, _transport.SelfId));
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(packet);
+        await _transport.SendUniAsync(targetPeer, payload, allowDhtLookup: true, ct: ct).ConfigureAwait(false);
+    }
+
+    public async Task BroadcastGroupDigestAsync(GroupId groupId, CancellationToken ct = default)
+    {
+        if (!_conversations.TryGetValue(groupId.Value, out NodeState? nodeState) ||
+            nodeState.HyParView.ActiveView.Count == 0)
+        {
+            return;
+        }
+
+        GroupStateDigest digest = BuildGroupDigest(groupId);
+        var packet = new GroupWirePacket(
+            GroupWirePacketKind.GroupDigestSync,
+            GroupDigest: new GroupDigestSyncPacket(digest, _transport.SelfId));
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(packet);
+        IEnumerable<Task> tasks = nodeState.HyParView.ActiveView
+            .Where(p => p != _transport.SelfId)
+            .Select(p => _transport.SendUniAsync(p, payload, allowDhtLookup: true, ct: ct));
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+    }
+
+    private async Task HandleGroupDigestSyncAsync(GroupDigestSyncPacket msg)
+    {
+        if (string.IsNullOrWhiteSpace(msg.SenderNodeId.Value) || msg.SenderNodeId == _transport.SelfId)
+        {
+            return;
+        }
+
+        if (!_groupGovernance.TryGetValue(msg.Digest.GroupId.Value, out GroupGovernanceState? govState) ||
+            IsNodeBannedInGroup(govState, msg.SenderNodeId))
+        {
+            return;
+        }
+
+        GroupStateDigest local = govState.GetDigest();
+        bool needManifest = local.ManifestVersion > msg.Digest.ManifestVersion;
+        bool needModerators = !string.Equals(local.ModeratorStateHash, msg.Digest.ModeratorStateHash, StringComparison.Ordinal);
+        bool needMembers = !string.Equals(local.MembersStateHash, msg.Digest.MembersStateHash, StringComparison.Ordinal);
+
+        if (!needManifest && !needModerators && !needMembers)
+        {
+            return;
+        }
+
+        GroupRosterSyncPayload partial = BuildSyncPayload(
+            msg.Digest.GroupId,
+            includeManifest: needManifest,
+            includeModerators: needModerators,
+            includeMembers: needMembers);
+        try
+        {
+            await SendSyncPayloadAsync(msg.SenderNodeId, partial).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+    }
+
+    public async Task RequestGroupPeerDiscoveryAsync(
+        NodeId targetPeer,
+        GroupId groupId,
+        CancellationToken ct = default)
+    {
+        var req = new GroupPeerDiscoveryRequestPacket(groupId, _transport.SelfId, DateTimeOffset.UtcNow);
+        var packet = new GroupWirePacket(
+            GroupWirePacketKind.GroupPeerDiscoveryRequest,
+            PeerDiscoveryRequest: req);
+        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(packet);
+        await _transport.SendUniAsync(targetPeer, payload, allowDhtLookup: true, ct: ct).ConfigureAwait(false);
+    }
+
+    private void HandlePeerAvailabilityNotice(PeerAvailabilityNoticePacket notice)
+    {
+        SetPeerAvailability(notice.GroupId, notice.SenderNodeId, notice.State);
+
+        if (notice.SuggestedPeers is null || notice.SuggestedPeers.Count == 0 ||
+            notice.GroupId is not GroupId gid || string.IsNullOrWhiteSpace(gid.Value))
+        {
+            return;
+        }
+
+        var acceptedPeers = new List<NodeId>();
+        _groupGovernance.TryGetValue(gid.Value, out GroupGovernanceState? govState);
+
+        foreach (ReferredGroupPeer referred in notice.SuggestedPeers)
+        {
+            if (string.IsNullOrWhiteSpace(referred.NodeId.Value) || referred.NodeId == _transport.SelfId)
+            {
+                continue;
+            }
+            if (govState is not null && IsNodeBannedInGroup(govState, referred.NodeId))
+            {
+                continue;
+            }
+
+            _peerAvailability[(gid.Value, referred.NodeId)] = referred.Availability;
+            acceptedPeers.Add(referred.NodeId);
+        }
+
+        if (acceptedPeers.Count == 0)
+        {
+            return;
+        }
+
+        if (govState is not null)
+        {
+            RegisterGroup(govState, acceptedPeers);
+        }
+        else if (_conversations.TryGetValue(gid.Value, out NodeState? existing))
+        {
+            var merged = existing.HyParView.ActiveView
+                .Concat(existing.HyParView.PassiveView)
+                .Concat(acceptedPeers)
+                .Distinct()
+                .ToList();
+            RegisterConversation(gid.Value, merged);
+        }
+        else
+        {
+            RegisterConversation(gid.Value, acceptedPeers);
+        }
+
+        GroupPeersReferred?.Invoke(gid, notice.SuggestedPeers);
+    }
+
+    private async Task HandleGroupPeerDiscoveryRequestAsync(GroupPeerDiscoveryRequestPacket req)
+    {
+        if (string.IsNullOrWhiteSpace(req.RequesterNodeId.Value) || req.RequesterNodeId == _transport.SelfId)
+        {
+            return;
+        }
+
+        if (!_groupGovernance.TryGetValue(req.GroupId.Value, out GroupGovernanceState? govState) ||
+            IsNodeBannedInGroup(govState, req.RequesterNodeId) ||
+            !govState.GetRoomMemberEndpoints(_transport.SelfId).Contains(req.RequesterNodeId))
+        {
+            return;
+        }
+
+        IReadOnlyList<NodeId> preferred = GetPreferredSyncPeers(req.GroupId, _budgetConfig.MaxReferredPeersPerResponse);
+        var referrals = preferred
+            .Where(p => p != req.RequesterNodeId && p != _transport.SelfId)
+            .Select(p => new ReferredGroupPeer(p, GetPeerAvailability(req.GroupId, p)))
+            .ToList();
+
+        PeerAvailabilityState selfAvail = GetGroupState(req.GroupId) == GroupActivityState.Cold
+            ? PeerAvailabilityState.HybernatingMode
+            : PeerAvailabilityState.Open;
+
+        var notice = new PeerAvailabilityNoticePacket(
+            req.GroupId,
+            _transport.SelfId,
+            selfAvail,
+            DateTimeOffset.UtcNow,
+            SuggestedPeers: referrals);
+
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+            GroupWirePacketKind.PeerAvailabilityNotice,
+            PeerAvailability: notice));
+
+        try
+        {
+            await _transport.SendUniAsync(req.RequesterNodeId, bytes, allowDhtLookup: true).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
     }
 }

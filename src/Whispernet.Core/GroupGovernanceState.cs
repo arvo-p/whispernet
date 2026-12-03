@@ -90,20 +90,14 @@ public sealed class GroupGovernanceState
     /// Retourne les EndpointIds (NodeId) de tous les participants non bannis (Admitted ou Silenced)
     /// pour permettre un repli de reconnexion même si aucun ami direct n'est en ligne.
     /// </summary>
-    public IReadOnlyList<NodeId> GetRoomMemberEndpoints(NodeId selfNodeId)
-    {
+    public IReadOnlyList<NodeId> GetRoomMemberEndpoints(NodeId selfNodeId){
         var endpoints = new HashSet<NodeId>();
-        foreach ((AuthorId authorId, NodeId nodeId) in KnownAuthorNodes)
-        {
+        foreach ((AuthorId authorId, NodeId nodeId) in KnownAuthorNodes){
             if (nodeId == selfNodeId)
-            {
                 continue;
-            }
 
             if (GetMemberStatus(authorId) is MemberStatus.Admitted or MemberStatus.Silenced)
-            {
                 endpoints.Add(nodeId);
-            }
         }
 
         return endpoints.ToList();
@@ -143,6 +137,52 @@ public sealed class GroupGovernanceState
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
     }
 
+    /// <summary>
+    /// Calcule un condensat SHA-256 déterministe des seuls modérateurs actifs.
+    /// </summary>
+    public string ComputeModeratorStateHash()
+    {
+        var sb = new StringBuilder();
+        foreach (AuthorId modId in ActiveModerators.Keys.OrderBy(static k => k.Value, StringComparer.Ordinal))
+        {
+            sb.Append("M:").Append(modId.Value).Append(';');
+        }
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
+    /// <summary>
+    /// Calcule un condensat SHA-256 déterministe de la seule liste des membres et de leurs statuts.
+    /// </summary>
+    public string ComputeMembersStateHash()
+    {
+        var sb = new StringBuilder();
+        var allAuthors = MemberStates.Keys
+            .Concat(BaseCheckpointStatuses.Keys)
+            .Distinct()
+            .OrderBy(static k => k.Value, StringComparer.Ordinal);
+
+        foreach (AuthorId authorId in allAuthors)
+        {
+            MemberStatus status = GetMemberStatus(authorId);
+            ulong clock = MemberStates.TryGetValue(authorId, out ModerationAction? act)
+                ? act.LamportClock
+                : CurrentManifest.CheckpointLamportClock;
+
+            sb.Append(authorId.Value)
+              .Append(':')
+              .Append(clock)
+              .Append(':')
+              .Append((int)status)
+              .Append(';');
+        }
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
     public GroupStateDigest GetDigest()
-        => new(GroupId, CurrentManifest.Version, ComputeModerationStateHash());
+        => new(
+            GroupId,
+            CurrentManifest.Version,
+            ComputeModerationStateHash(),
+            ComputeModeratorStateHash(),
+            ComputeMembersStateHash());
 }

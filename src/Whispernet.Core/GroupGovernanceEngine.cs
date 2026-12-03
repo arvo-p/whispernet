@@ -23,38 +23,33 @@ public static class GroupGovernanceEngine
     public static bool TryValidateManifest(
         GroupManifest manifest,
         SignatureVerifier verifySignature,
-        out string? error)
-    {
+        out string? error){
+
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(verifySignature);
 
-        if (!manifest.GroupId.IsValid)
-        {
+        if (!manifest.GroupId.IsValid){
             error = "Manifest GroupId is invalid.";
             return false;
         }
 
         byte[] ownerPubKey;
         byte[] ownerSig;
-        try
-        {
+        try{
             ownerPubKey = Convert.FromBase64String(manifest.OwnerPublicKeySpkiBase64);
             ownerSig = Convert.FromBase64String(manifest.OwnerSignatureBase64);
         }
-        catch (FormatException)
-        {
+        catch (FormatException){
             error = "Invalid Base64 encoding in manifest public key or signature.";
             return false;
         }
 
-        if (GroupId.FromOwnerPublicKeySpki(ownerPubKey) != manifest.GroupId)
-        {
+        if (GroupId.FromOwnerPublicKeySpki(ownerPubKey) != manifest.GroupId){
             error = "Owner public key hash does not match GroupId.";
             return false;
         }
 
-        if (!string.IsNullOrEmpty(manifest.IconWebpBase64))
-        {
+        if (!string.IsNullOrEmpty(manifest.IconWebpBase64)){
             try
             {
                 byte[] iconBytes = Convert.FromBase64String(manifest.IconWebpBase64);
@@ -463,62 +458,47 @@ public static class GroupGovernanceEngine
     private static List<ModerationAction> TopologicalSortDag(
         Dictionary<string, ModerationAction> log,
         AuthorId ownerAuthorId,
-        HashSet<string>? headIdsOut)
-    {
-        var inDegree = new Dictionary<string, int>(StringComparer.Ordinal);
-        var childrenOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        HashSet<string>? headIdsOut){
+        var inDegree = new Dictionary<string, int>(log.Count, StringComparer.Ordinal);
+        var childrenOf = new Dictionary<string, List<string>>(log.Count, StringComparer.Ordinal);
         var referencedAsParent = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (string id in log.Keys)
-        {
+		foreach (string id in log.Keys){
             inDegree[id] = 0;
             childrenOf[id] = new List<string>();
         }
 
-        foreach ((string childId, ModerationAction child) in log)
-        {
+        foreach ((string childId, ModerationAction child) in log){
             if (child.Parents is null)
-            {
                 continue;
-            }
 
-            foreach (string parentId in child.Parents)
-            {
+            foreach (string parentId in child.Parents){
                 referencedAsParent.Add(parentId);
-                if (log.ContainsKey(parentId))
-                {
+                if (log.ContainsKey(parentId)){
                     inDegree[childId]++;
                     childrenOf[parentId].Add(childId);
                 }
             }
         }
 
-        if (headIdsOut is not null)
-        {
+        if (headIdsOut is not null){
             headIdsOut.Clear();
             foreach (string id in log.Keys)
-            {
                 if (!referencedAsParent.Contains(id))
-                {
                     headIdsOut.Add(id);
-                }
-            }
         }
 
+		// Défini la file de priorité pour Kahn 
         var queue = new PriorityQueue<(string Id, ModerationAction Act), (ulong Clock, int AuthorityRank, long Ts, string Id)>(
             Comparer<(ulong Clock, int AuthorityRank, long Ts, string Id)>.Create(static (a, b) =>
             {
                 int cmpClock = a.Clock.CompareTo(b.Clock);
                 if (cmpClock != 0)
-                {
                     return cmpClock;
-                }
 
                 int cmpAuth = a.AuthorityRank.CompareTo(b.AuthorityRank);
                 if (cmpAuth != 0)
-                {
                     return cmpAuth;
-                }
 
                 int cmpTs = a.Ts.CompareTo(b.Ts);
                 if (cmpTs != 0)
@@ -529,10 +509,9 @@ public static class GroupGovernanceEngine
                 return string.CompareOrdinal(a.Id, b.Id);
             }));
 
-        foreach ((string id, int deg) in inDegree)
-        {
-            if (deg == 0)
-            {
+		// Algorithme de Kahn pour trier un graphe directionné acyclique
+        foreach ((string id, int deg) in inDegree){
+            if (deg == 0){
                 ModerationAction act = log[id];
                 int rank = act.SignerAuthorId == ownerAuthorId ? 0 : 1;
                 queue.Enqueue((id, act), (act.LamportClock, rank, act.IssuedAtUtc.UtcTicks, id));
@@ -540,16 +519,13 @@ public static class GroupGovernanceEngine
         }
 
         var sorted = new List<ModerationAction>(log.Count);
-        while (queue.Count > 0)
-        {
+        while (queue.Count > 0){
             (string currentId, ModerationAction act) = queue.Dequeue();
             sorted.Add(act);
 
-            foreach (string childId in childrenOf[currentId])
-            {
+            foreach (string childId in childrenOf[currentId]){
                 inDegree[childId]--;
-                if (inDegree[childId] == 0)
-                {
+                if (inDegree[childId] == 0){
                     ModerationAction child = log[childId];
                     int rank = child.SignerAuthorId == ownerAuthorId ? 0 : 1;
                     queue.Enqueue((childId, child), (child.LamportClock, rank, child.IssuedAtUtc.UtcTicks, childId));
@@ -564,8 +540,8 @@ public static class GroupGovernanceEngine
         GroupGovernanceState state,
         AuthorId signerAuthorId,
         out byte[]? publicKeySpki,
-        out bool isOwner)
-    {
+        out bool isOwner){
+
         byte[] ownerPubKey = Convert.FromBase64String(state.CurrentManifest.OwnerPublicKeySpkiBase64);
         var ownerAuthorId = new AuthorId(Convert.ToHexStringLower(SHA256.HashData(ownerPubKey)));
         if (signerAuthorId == ownerAuthorId)
@@ -576,9 +552,7 @@ public static class GroupGovernanceEngine
         }
 
         isOwner = false;
-        if (state.CurrentManifest.ModeratorPublicKeysSpkiBase64.TryGetValue(signerAuthorId, out string? modPubKeyB64) ||
-            state.ActiveModerators.TryGetValue(signerAuthorId, out modPubKeyB64))
-        {
+        if(state.CurrentManifest.ModeratorPublicKeysSpkiBase64.TryGetValue(signerAuthorId, out string? modPubKeyB64) || state.ActiveModerators.TryGetValue(signerAuthorId, out modPubKeyB64)){
             publicKeySpki = Convert.FromBase64String(modPubKeyB64);
             return true;
         }

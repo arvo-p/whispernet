@@ -194,7 +194,7 @@ public sealed class SqlitePeerCacheRepository : IPeerCacheRepository{
 /// Wrapper P/Invoke minimaliste autour de la bibliothèque partagée C SQLite3
 /// (<c>libsqlite3.so</c> sous Linux/Raspberry Pi, <c>sqlite3.dll</c> / <c>winsqlite3.dll</c> sous Windows).
 /// </summary>
-internal sealed class SqliteNativeConnection : IDisposable
+public sealed class SqliteNativeConnection : IDisposable
 {
     private const int SQLITE_OK = 0;
     private const int SQLITE_ROW = 100;

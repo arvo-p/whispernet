@@ -72,6 +72,24 @@ public sealed class SqliteDirectMessageRepository
                 );
                 CREATE INDEX IF NOT EXISTS idx_dtn_blind_tag
                 ON dtn_relay_bundles (blind_tag);
+
+                CREATE TABLE IF NOT EXISTS daemon_group_packets (
+                    packet_hash TEXT NOT NULL,
+                    group_id TEXT NOT NULL,
+                    payload_b64 TEXT NOT NULL,
+                    received_at_utc TEXT NOT NULL,
+                    expires_at_utc TEXT NOT NULL,
+                    PRIMARY KEY (group_id, packet_hash)
+                );
+                CREATE INDEX IF NOT EXISTS idx_daemon_group_time
+                ON daemon_group_packets (group_id, received_at_utc ASC);
+
+                CREATE TABLE IF NOT EXISTS daemon_group_peers (
+                    group_id TEXT NOT NULL,
+                    node_id TEXT NOT NULL,
+                    last_seen_utc TEXT NOT NULL,
+                    PRIMARY KEY (group_id, node_id)
+                );
                 """);
         }
         finally
@@ -412,6 +430,175 @@ public sealed class SqliteDirectMessageRepository
         {
             using var db = SqliteNativeConnection.Open(_databasePath);
             db.ExecuteNonQuery($"DELETE FROM dtn_relay_bundles WHERE message_uuid = {SqlLiteral(messageUuid.ToString("D"))};");
+        }
+        finally
+        {
+            _mutex.Release();
+        }
+    }
+
+    /// <summary>
+    /// Persists a group wire packet received while the daemon is in HybernatingMode (deduplicated by packet_hash
+    /// and bounded to maxPerGroup oldest-evicted entries per group).
+    /// </summary>
+    public async Task<bool> EnqueueDaemonGroupPacketAsync(
+        string groupId,
+        string packetHashHex,
+        byte[] rawPayload,
+        DateTimeOffset nowUtc,
+        int maxPerGroup,
+        TimeSpan ttl,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(groupId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(packetHashHex);
+        ArgumentNullException.ThrowIfNull(rawPayload);
+
+        await _mutex.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var db = SqliteNativeConnection.Open(_databasePath);
+            string nowIso = nowUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+            string expIso = nowUtc.Add(ttl).UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+            string b64 = Convert.ToBase64String(rawPayload);
+
+            db.ExecuteNonQuery($"DELETE FROM daemon_group_packets WHERE expires_at_utc <= {SqlLiteral(nowIso)};");
+            db.ExecuteNonQuery($"""
+                INSERT OR IGNORE INTO daemon_group_packets (group_id, packet_hash, payload_b64, received_at_utc, expires_at_utc)
+                VALUES ({SqlLiteral(groupId)}, {SqlLiteral(packetHashHex)}, {SqlLiteral(b64)}, {SqlLiteral(nowIso)}, {SqlLiteral(expIso)});
+                """);
+
+            if (maxPerGroup > 0)
+            {
+                db.ExecuteNonQuery($"""
+                    DELETE FROM daemon_group_packets
+                    WHERE group_id = {SqlLiteral(groupId)}
+                      AND packet_hash NOT IN (
+                          SELECT packet_hash FROM daemon_group_packets
+                          WHERE group_id = {SqlLiteral(groupId)}
+                          ORDER BY received_at_utc DESC
+                          LIMIT {maxPerGroup}
+                      );
+                    """);
+            }
+
+            return true;
+        }
+        finally
+        {
+            _mutex.Release();
+        }
+    }
+
+    /// <summary>
+    /// Drains all non-expired buffered group packets for a group in chronological order.
+    /// </summary>
+    public async Task<IReadOnlyList<byte[]>> DrainDaemonGroupPacketsAsync(
+        string groupId,
+        DateTimeOffset nowUtc,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(groupId);
+        await _mutex.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var db = SqliteNativeConnection.Open(_databasePath);
+            string nowIso = nowUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+            db.ExecuteNonQuery($"DELETE FROM daemon_group_packets WHERE expires_at_utc <= {SqlLiteral(nowIso)};");
+
+            var list = new List<byte[]>();
+            db.ExecuteReader($"""
+                SELECT payload_b64
+                FROM daemon_group_packets
+                WHERE group_id = {SqlLiteral(groupId)}
+                ORDER BY received_at_utc ASC;
+                """, row =>
+            {
+                string b64 = row[0] ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(b64)) return;
+                try
+                {
+                    list.Add(Convert.FromBase64String(b64));
+                }
+                catch (FormatException)
+                {
+                }
+            });
+
+            if (list.Count > 0)
+            {
+                db.ExecuteNonQuery($"DELETE FROM daemon_group_packets WHERE group_id = {SqlLiteral(groupId)};");
+            }
+
+            return list;
+        }
+        finally
+        {
+            _mutex.Release();
+        }
+    }
+
+    public async Task UpsertDaemonGroupPeersAsync(
+        string groupId,
+        IEnumerable<NodeId> peers,
+        DateTimeOffset nowUtc,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(groupId);
+        List<string> peerValues = peers
+            .Select(static p => p.Value)
+            .Where(static v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (peerValues.Count == 0)
+        {
+            return;
+        }
+
+        await _mutex.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var db = SqliteNativeConnection.Open(_databasePath);
+            string nowIso = nowUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+            foreach (string peerId in peerValues)
+            {
+                db.ExecuteNonQuery($"""
+                    INSERT INTO daemon_group_peers (group_id, node_id, last_seen_utc)
+                    VALUES ({SqlLiteral(groupId)}, {SqlLiteral(peerId)}, {SqlLiteral(nowIso)})
+                    ON CONFLICT(group_id, node_id) DO UPDATE SET last_seen_utc = excluded.last_seen_utc;
+                    """);
+            }
+        }
+        finally
+        {
+            _mutex.Release();
+        }
+    }
+
+    public async Task<IReadOnlyDictionary<GroupId, List<NodeId>>> LoadAllDaemonGroupPeersAsync(CancellationToken ct = default)
+    {
+        await _mutex.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var db = SqliteNativeConnection.Open(_databasePath);
+            var map = new Dictionary<GroupId, List<NodeId>>();
+            db.ExecuteReader("""
+                SELECT group_id, node_id
+                FROM daemon_group_peers;
+                """, row =>
+            {
+                string gid = row[0] ?? string.Empty;
+                string nid = row[1] ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(gid) || string.IsNullOrWhiteSpace(nid)) return;
+                var key = new GroupId(gid);
+                if (!map.TryGetValue(key, out List<NodeId>? list))
+                {
+                    list = new List<NodeId>();
+                    map[key] = list;
+                }
+                list.Add(new NodeId(nid));
+            });
+            return map;
         }
         finally
         {

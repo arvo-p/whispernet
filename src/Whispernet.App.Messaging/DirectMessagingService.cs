@@ -874,11 +874,20 @@ public sealed class DirectMessagingService : IDisposable
             }
         }
 
-        // Sinon, agir en tant que relais aveugle : stocker le bundle si HopCount < MaxHops
-        if (bundle.HopCount < bundle.MaxHops)
+        // Sinon, agir en tant que relais aveugle : stocker le bundle si HopCount < MaxHops (borné à 10 sauts / 7 jours max)
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        int clampedMaxHops = Math.Min(bundle.MaxHops, 10);
+        DateTimeOffset maxExpiry = now.AddDays(7);
+        DateTimeOffset clampedExpiry = bundle.ExpiresAtUtc > maxExpiry ? maxExpiry : bundle.ExpiresAtUtc;
+        if (bundle.HopCount < clampedMaxHops && clampedExpiry > now)
         {
-            await _repo.UpsertDtnBundleAsync(bundle with { HopCount = bundle.HopCount + 1 }).ConfigureAwait(false);
-            LogEmitted?.Invoke($"[DTN-RELAY] Stored blind bundle {bundle.BundleId.ToString("D")[..8]} (tag={bundle.BlindRoutingTagHex[..8]}.., ttl={bundle.ExpiresAtUtc:u}).");
+            await _repo.UpsertDtnBundleAsync(bundle with
+            {
+                HopCount = bundle.HopCount + 1,
+                MaxHops = clampedMaxHops,
+                ExpiresAtUtc = clampedExpiry
+            }).ConfigureAwait(false);
+            LogEmitted?.Invoke($"[DTN-RELAY] Stored blind bundle {bundle.BundleId.ToString("D")[..8]} (tag={bundle.BlindRoutingTagHex[..8]}.., ttl={clampedExpiry:u}).");
         }
     }
 

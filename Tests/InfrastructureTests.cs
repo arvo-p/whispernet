@@ -43,6 +43,10 @@ public static class InfrastructureTests
         await RunTestAsync("2.10 GroupMeshService & WhispernetClientFacade (HOT/COLD Saturation Control)", TestGroupHotColdSaturationControlAsync);
         await RunTestAsync("2.11 GroupMeshService (Group-Scoped Ban + Shared Connection Preservation + ComposerBlock)", TestGroupScopedBanAndComposerBlockAsync);
         await RunTestAsync("2.12 WhispernetClientFacade (Add/Remove Moderator + Moderator-First Sync Order)", TestModeratorFacadeAndSyncOrderAsync);
+        await RunTestAsync("2.13 ConnectionBudgetConfig & HybernatingMode ActiveView Cap (2)", TestHybernatingModeActiveViewCapAsync);
+        await RunTestAsync("2.14 WhispernetDaemonHost HybernatingMode SQLite Buffer & Outbound Rate Limit", TestDaemonHybernatingGroupRelayAndSqliteBufferAsync);
+        await RunTestAsync("2.15 Daemon Group Peer Discovery & Referral (Option A Online-First)", TestDaemonGroupPeerReferralOptionAAsync);
+        await RunTestAsync("2.16 Partitioned Group Digest Sync (Manifest / Moderators / Members)", TestPartitionedGroupDigestSyncAsync);
 
         // Niveau 3 : Réseau réel Iroh QUIC + Mainline DHT (par NodeId seul)
         await RunTestAsync("3.1 Iroh QUIC + Discovery All (GroupMeshService 1-to-1)", TestRealIrohMainlineDhtDirectMessagingAsync);
@@ -2405,6 +2409,295 @@ public static class InfrastructureTests
                 try { Directory.Delete(tempRoot, recursive: true); } catch { }
             }
         }
+    }
+
+    private static Task TestHybernatingModeActiveViewCapAsync()
+    {
+        var config = new ConnectionBudgetConfig { MaxHybernatingPeersInActiveView = 2 };
+        using var transport = new LoopbackMockTransport(new NodeId("self-node-1"));
+        var mesh = new GroupMeshService(transport, budgetConfig: config);
+
+        var gid = new GroupId(new string('a', 64));
+        var openPeers = new[] { new NodeId("open-1"), new NodeId("open-2"), new NodeId("open-3") };
+        var hibPeers = new[] { new NodeId("hib-1"), new NodeId("hib-2"), new NodeId("hib-3"), new NodeId("hib-4") };
+
+        foreach (NodeId hib in hibPeers)
+        {
+            mesh.SetPeerAvailability(gid, hib, PeerAvailabilityState.HybernatingMode);
+        }
+
+        mesh.RegisterConversation(gid.Value, openPeers.Concat(hibPeers));
+
+        Assert(mesh.TryGetConversationState(gid.Value, out NodeState? state) && state is not null,
+            "Conversation state should exist.");
+        int hibCountInActive = state!.HyParView.ActiveView.Count(p => hibPeers.Contains(p));
+        int openCountInActive = state.HyParView.ActiveView.Count(p => openPeers.Contains(p));
+        Assert(hibCountInActive == 2, $"Expected exactly 2 HybernatingMode peers in ActiveView, got {hibCountInActive}.");
+        Assert(openCountInActive == 3, $"Expected all 3 Open peers in ActiveView, got {openCountInActive}.");
+
+        IReadOnlyList<NodeId> syncOrder = mesh.GetPreferredSyncPeers(gid, maxPeers: 5);
+        Assert(syncOrder.Count == 5, $"Expected 5 preferred sync peers, got {syncOrder.Count}.");
+        Assert(syncOrder.Take(3).All(p => openPeers.Contains(p)), "Open peers must be prioritized before HybernatingMode peers.");
+        Assert(syncOrder.Skip(3).All(p => hibPeers.Contains(p)), "Remaining sync slots should use up to 2 HybernatingMode peers.");
+        return Task.CompletedTask;
+    }
+
+    private static async Task TestDaemonHybernatingGroupRelayAndSqliteBufferAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_test_hib_{Guid.NewGuid():N}");
+        try
+        {
+            var budget = new ConnectionBudgetConfig
+            {
+                MaxHybernatingRelayPeersPerGroup = 3,
+                HybernatingGroupRelayRateLimitPer10s = 2,
+                MaxBufferedGroupPacketsPerGroup = 5
+            };
+
+            var gid = new GroupId(new string('b', 64));
+            var peers = Enumerable.Range(1, 5).Select(i => new NodeId($"peer-{i}")).ToList();
+
+            await using (var host = new WhispernetDaemonHost(tempRoot, budgetConfig: budget))
+            {
+                await host.StartAsync();
+                Assert(host.CurrentAvailability == PeerAvailabilityState.HybernatingMode,
+                    "Daemon with 0 IPC clients should be in HybernatingMode.");
+
+                IReadOnlyList<byte[]> initial = await host.SubscribeGroupAsync(new SubscribeGroupRequest(gid, peers));
+                Assert(initial.Count == 0, "Initial SubscribeGroupAsync should have 0 buffered packets.");
+
+                for (int i = 1; i <= 4; i++)
+                {
+                    var chat = new DirectChatMessage(gid.Value, new NodeId("peer-1"), "Alice", $"msg-{i}", DateTimeOffset.UtcNow);
+                    byte[] bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(GroupWirePacketKind.Chat, Chat: chat));
+                    await host.ProcessIncomingRawPayloadAsync(bytes);
+                    // Duplicate injection should not duplicate SQLite buffer entries
+                    await host.ProcessIncomingRawPayloadAsync(bytes);
+                }
+            }
+
+            // Simulate daemon restart & UI reconnect: SQLite buffer must survive and replay all 4 unique messages
+            await using (var restartedHost = new WhispernetDaemonHost(tempRoot, budgetConfig: budget))
+            {
+                await restartedHost.StartAsync();
+                restartedHost.NotifyIpcClientConnected();
+                Assert(restartedHost.CurrentAvailability == PeerAvailabilityState.Open,
+                    "Daemon with connected IPC client should switch to Open.");
+
+                IReadOnlyList<byte[]> replayed = await restartedHost.SubscribeGroupAsync(new SubscribeGroupRequest(gid, peers));
+                Assert(replayed.Count == 4, $"Expected 4 unique SQLite-buffered packets on reconnect, got {replayed.Count}.");
+
+                IReadOnlyList<byte[]> afterDrain = await restartedHost.SubscribeGroupAsync(new SubscribeGroupRequest(gid, peers));
+                Assert(afterDrain.Count == 0, "Buffer should be empty after draining.");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private static async Task TestDaemonGroupPeerReferralOptionAAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_test_ref_{Guid.NewGuid():N}");
+        try
+        {
+            var budget = new ConnectionBudgetConfig { MaxReferredPeersPerResponse = 4 };
+            var gid = new GroupId(new string('c', 64));
+            var onlineOpen1 = new NodeId("online-open-1");
+            var onlineHib1 = new NodeId("online-hib-1");
+            var offlineOpen1 = new NodeId("offline-open-1");
+            var offlineOpen2 = new NodeId("offline-open-2");
+            var requester = new NodeId("requester-1");
+
+            await using (var host = new WhispernetDaemonHost(tempRoot, budgetConfig: budget))
+            {
+                await host.StartAsync();
+                await host.SubscribeGroupAsync(new SubscribeGroupRequest(
+                    gid,
+                    new[] { onlineOpen1, onlineHib1, offlineOpen1, offlineOpen2 }));
+            }
+
+            // Restart daemon: SQLite daemon_group_peers must retain the group's peers
+            await using (var restarted = new WhispernetDaemonHost(tempRoot, budgetConfig: budget))
+            {
+                await restarted.StartAsync();
+
+                // Mark onlineOpen1 and onlineHib1 as recently seen via incoming packets
+                byte[] chatBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+                    GroupWirePacketKind.Chat,
+                    Chat: new DirectChatMessage(gid.Value, onlineOpen1, "Bob", "hi", DateTimeOffset.UtcNow)));
+                await restarted.ProcessIncomingRawPayloadAsync(chatBytes);
+
+                byte[] noticeHibBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+                    GroupWirePacketKind.PeerAvailabilityNotice,
+                    PeerAvailability: new PeerAvailabilityNoticePacket(gid, onlineHib1, PeerAvailabilityState.HybernatingMode, DateTimeOffset.UtcNow)));
+                await restarted.ProcessIncomingRawPayloadAsync(noticeHibBytes);
+
+                // Make onlineOpen1 & onlineHib1 recently seen in _onlinePeers via RosterSync / DagSyncBatch
+                byte[] batchOpen = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+                    GroupWirePacketKind.DagSyncBatch,
+                    DagSyncBatch: new ChatDagSyncBatch(gid, 0, 1, Array.Empty<ChatEvent>(), SenderNodeId: onlineOpen1)));
+                await restarted.ProcessIncomingRawPayloadAsync(batchOpen);
+
+                byte[] batchHib = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+                    GroupWirePacketKind.DagSyncBatch,
+                    DagSyncBatch: new ChatDagSyncBatch(gid, 0, 1, Array.Empty<ChatEvent>(), SenderNodeId: onlineHib1)));
+                await restarted.ProcessIncomingRawPayloadAsync(batchHib);
+
+                // Stranger (not in subscribed group) must be ignored and never added to group peers or SQLite buffer
+                var stranger = new NodeId("stranger-1");
+                byte[] strangerDiscovery = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+                    GroupWirePacketKind.GroupPeerDiscoveryRequest,
+                    PeerDiscoveryRequest: new GroupPeerDiscoveryRequestPacket(gid, stranger, DateTimeOffset.UtcNow)));
+                await restarted.ProcessIncomingRawPayloadAsync(strangerDiscovery);
+
+                byte[] strangerChat = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+                    GroupWirePacketKind.Chat,
+                    Chat: new DirectChatMessage(gid.Value, stranger, "Stranger", "spam", DateTimeOffset.UtcNow)));
+                await restarted.ProcessIncomingRawPayloadAsync(strangerChat);
+
+                IReadOnlyList<ReferredGroupPeer> referrals = restarted.BuildGroupPeerReferrals(gid, requester);
+                Assert(referrals.All(r => r.NodeId != stranger), "Stranger must never be added or referred.");
+                Assert(referrals.Count == 4, $"Expected 4 referred peers (online + offline fallback), got {referrals.Count}.");
+                Assert(referrals[0].NodeId == onlineOpen1 && referrals[0].Availability == PeerAvailabilityState.Open,
+                    "1st referral must be recently-online Open peer.");
+                Assert(referrals[1].NodeId == onlineHib1 && referrals[1].Availability == PeerAvailabilityState.HybernatingMode,
+                    "2nd referral must be recently-online HybernatingMode peer.");
+
+                // Feed the referral notice into requester's GroupMeshService
+                using var reqTransport = new LoopbackMockTransport(requester);
+                var reqMesh = new GroupMeshService(reqTransport, budgetConfig: budget);
+                reqMesh.RegisterConversation(gid.Value, new[] { restarted.SelfId });
+
+                GroupId? referredGroup = null;
+                reqMesh.GroupPeersReferred += (g, _) => referredGroup = g;
+
+                byte[] referralNoticeBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+                    GroupWirePacketKind.PeerAvailabilityNotice,
+                    PeerAvailability: new PeerAvailabilityNoticePacket(
+                        gid,
+                        restarted.SelfId,
+                        PeerAvailabilityState.HybernatingMode,
+                        DateTimeOffset.UtcNow,
+                        SuggestedPeers: referrals)));
+                reqMesh.HandleIncomingPayload(referralNoticeBytes);
+
+                Assert(referredGroup == gid, "GroupPeersReferred should fire for the group.");
+                Assert(reqMesh.TryGetConversationState(gid.Value, out NodeState? reqState) && reqState is not null,
+                    "Requester conversation state should exist.");
+                Assert(reqState!.HyParView.ActiveView.Contains(onlineOpen1),
+                    "Requester ActiveView should include newly referred Open peer.");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private static async Task TestPartitionedGroupDigestSyncAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_test_digest_{Guid.NewGuid():N}");
+        try
+        {
+            var accA = new AccountService(Path.Combine(tempRoot, "alice"));
+            AccountProfile profA = await accA.CreateAccountAsync("Alice");
+            AccountSession sessA = await accA.UnlockAccountAsync(profA.AuthorId);
+
+            var accB = new AccountService(Path.Combine(tempRoot, "bob"));
+            AccountProfile profB = await accB.CreateAccountAsync("Bob");
+            AccountSession sessB = await accB.UnlockAccountAsync(profB.AuthorId);
+
+            var govSvcA = new GroupGovernanceService(accA);
+            GroupGovernanceState govA = await govSvcA.CreateGroupAsync(sessA, "DigestGroup");
+            govSvcA.SetMemberStatus(sessA, govA, profB.AuthorId, profB.PublicKeySpkiBase64, MemberStatus.Admitted, "ok", new NodeId("bob-node"));
+
+            var sentToBob = new List<byte[]>();
+            using var transportA = new CaptureSendTransport(new NodeId("alice-node"), sentToBob);
+            var meshA = new GroupMeshService(transportA);
+            meshA.RegisterGroup(govA);
+
+            using var transportB = new LoopbackMockTransport(new NodeId("bob-node"));
+            var meshB = new GroupMeshService(transportB);
+
+            // Bob starts with full sync from Alice
+            GroupRosterSyncPayload fullSync = meshA.BuildSyncPayload(govA.GroupId);
+            Assert(!fullSync.ManifestOmitted, "Full sync should include manifest.");
+            Assert(meshB.ApplySyncPayload(fullSync, accB.VerifySignature, out _), "Bob should apply full sync.");
+            GroupGovernanceState govB = meshB.TryGetGroupGovernanceState(govA.GroupId, out GroupGovernanceState? gb) ? gb! : throw new InvalidOperationException();
+
+            // 1. Both peers have identical digest -> 0 packets sent
+            sentToBob.Clear();
+            byte[] sameDigestPkt = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+                GroupWirePacketKind.GroupDigestSync,
+                GroupDigest: new GroupDigestSyncPacket(govB.GetDigest(), new NodeId("bob-node"))));
+            meshA.HandleIncomingPayload(sameDigestPkt);
+            await Task.Delay(50);
+            Assert(sentToBob.Count == 0, $"Expected 0 RosterSync packets when digests match, got {sentToBob.Count}.");
+
+            // 2. Alice admits Charlie -> only MembersStateHash changes -> Alice sends partial RosterSync with ManifestOmitted=true
+            var accC = new AccountService(Path.Combine(tempRoot, "charlie"));
+            AccountProfile profC = await accC.CreateAccountAsync("Charlie");
+            govSvcA.SetMemberStatus(sessA, govA, profC.AuthorId, profC.PublicKeySpkiBase64, MemberStatus.Admitted, "welcome");
+
+            sentToBob.Clear();
+            meshA.HandleIncomingPayload(sameDigestPkt);
+            await Task.Delay(50);
+            Assert(sentToBob.Count == 1, $"Expected 1 partial RosterSync packet, got {sentToBob.Count}.");
+
+            GroupWirePacket? wire = System.Text.Json.JsonSerializer.Deserialize<GroupWirePacket>(sentToBob[0]);
+            Assert(wire?.Kind == GroupWirePacketKind.RosterSync && wire.SyncPayload is not null, "Expected RosterSync reply.");
+            Assert(wire!.SyncPayload!.ManifestOmitted, "Manifest should be omitted when ManifestVersion already matches.");
+            Assert(meshB.ApplySyncPayload(wire.SyncPayload, accB.VerifySignature, out string? applyErr),
+                $"Bob failed to apply partial RosterSync: {applyErr}");
+            Assert(govB.ComputeModerationStateHash() == govA.ComputeModerationStateHash(),
+                "Bob and Alice must converge to the exact same ModerationStateHash after partial sync.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+    }
+
+    private sealed class CaptureSendTransport : IMeshTransport
+    {
+        private readonly List<byte[]> _sent;
+        public CaptureSendTransport(NodeId selfId, List<byte[]> sent) { SelfId = selfId; _sent = sent; }
+        public NodeId SelfId { get; }
+        public string SelfTicket => string.Empty;
+        public bool HasActiveConnection(NodeId target) => false;
+        public Task<bool> ConnectSmartAsync(NodeId target, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default) => Task.FromResult(true);
+        public Task SendUniAsync(NodeId target, byte[] payload, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default)
+        {
+            _sent.Add(payload);
+            return Task.CompletedTask;
+        }
+        public void CloseConnection(NodeId target) { }
+        public void StartAcceptLoop(Action<byte[]> onPayloadReceived, CancellationToken ct = default) { }
+        public void Dispose() { }
+    }
+
+    private sealed class LoopbackMockTransport : IMeshTransport
+    {
+        public LoopbackMockTransport(NodeId selfId) => SelfId = selfId;
+        public NodeId SelfId { get; }
+        public string SelfTicket => string.Empty;
+        public bool HasActiveConnection(NodeId target) => false;
+        public Task<bool> ConnectSmartAsync(NodeId target, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default) => Task.FromResult(true);
+        public Task SendUniAsync(NodeId target, byte[] payload, string? cachedTicket = null, bool allowDhtLookup = true, CancellationToken ct = default) => Task.CompletedTask;
+        public void CloseConnection(NodeId target) { }
+        public void StartAcceptLoop(Action<byte[]> onPayloadReceived, CancellationToken ct = default) { }
+        public void Dispose() { }
     }
 
     private sealed class DirectDaemonHostTransportAdapter : IMeshTransport

@@ -25,20 +25,6 @@
           "bin/placeholder/N0.IrohNet.dll": {}
         }
       },
-      "Whispernet.App.Messaging/1.0.0": {
-        "type": "project",
-        "framework": ".NETCoreApp,Version=v10.0",
-        "dependencies": {
-          "Whispernet.Core": "1.0.0",
-          "Whispernet.Transport.Iroh": "1.0.0"
-        },
-        "compile": {
-          "bin/placeholder/Whispernet.App.Messaging.dll": {}
-        },
-        "runtime": {
-          "bin/placeholder/Whispernet.App.Messaging.dll": {}
-        }
-      },
       "Whispernet.Core/1.0.0": {
         "type": "project",
         "framework": ".NETCoreApp,Version=v10.0",
@@ -67,9 +53,9 @@
         "framework": ".NETCoreApp,Version=v10.0",
         "dependencies": {
           "Tmds.DBus.Protocol": "0.95.2",
-          "Whispernet.App.Messaging": "1.0.0",
           "Whispernet.Core": "1.0.0",
           "Whispernet.Daemon.Contracts": "1.0.0",
+          "Whispernet.Storage.Sqlite": "1.0.0",
           "Whispernet.Transport.Iroh": "1.0.0"
         },
         "compile": {
@@ -77,6 +63,19 @@
         },
         "runtime": {
           "bin/placeholder/Whispernet.Daemon.Core.dll": {}
+        }
+      },
+      "Whispernet.Storage.Sqlite/1.0.0": {
+        "type": "project",
+        "framework": ".NETCoreApp,Version=v10.0",
+        "dependencies": {
+          "Whispernet.Core": "1.0.0"
+        },
+        "compile": {
+          "bin/placeholder/Whispernet.Storage.Sqlite.dll": {}
+        },
+        "runtime": {
+          "bin/placeholder/Whispernet.Storage.Sqlite.dll": {}
         }
       },
       "Whispernet.Transport.Iroh/1.0.0": {
@@ -124,11 +123,6 @@
       "path": "../../N0.IrohNet/N0.IrohNet/N0.IrohNet.csproj",
       "msbuildProject": "../../N0.IrohNet/N0.IrohNet/N0.IrohNet.csproj"
     },
-    "Whispernet.App.Messaging/1.0.0": {
-      "type": "project",
-      "path": "../Whispernet.App.Messaging/Whispernet.App.Messaging.csproj",
-      "msbuildProject": "../Whispernet.App.Messaging/Whispernet.App.Messaging.csproj"
-    },
     "Whispernet.Core/1.0.0": {
       "type": "project",
       "path": "../Whispernet.Core/Whispernet.Core.csproj",
@@ -144,6 +138,11 @@
       "path": "../Whispernet.Daemon.Core/Whispernet.Daemon.Core.csproj",
       "msbuildProject": "../Whispernet.Daemon.Core/Whispernet.Daemon.Core.csproj"
     },
+    "Whispernet.Storage.Sqlite/1.0.0": {
+      "type": "project",
+      "path": "../Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj",
+      "msbuildProject": "../Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj"
+    },
     "Whispernet.Transport.Iroh/1.0.0": {
       "type": "project",
       "path": "../Whispernet.Transport.Iroh/Whispernet.Transport.Iroh.csproj",
@@ -152,9 +151,9 @@
   },
   "projectFileDependencyGroups": {
     "net10.0": [
-      "Whispernet.App.Messaging >= 1.0.0",
       "Whispernet.Daemon.Contracts >= 1.0.0",
-      "Whispernet.Daemon.Core >= 1.0.0"
+      "Whispernet.Daemon.Core >= 1.0.0",
+      "Whispernet.Storage.Sqlite >= 1.0.0"
     ]
   },
   "packageFolders": {
@@ -182,14 +181,14 @@
         "net10.0": {
           "targetAlias": "net10.0",
           "projectReferences": {
-            "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.App.Messaging/Whispernet.App.Messaging.csproj": {
-              "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.App.Messaging/Whispernet.App.Messaging.csproj"
-            },
             "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj": {
               "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj"
             },
             "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Core/Whispernet.Daemon.Core.csproj": {
               "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Core/Whispernet.Daemon.Core.csproj"
+            },
+            "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj": {
+              "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Storage.Sqlite/Whispernet.Storage.Sqlite.csproj"
             }
           }
         }

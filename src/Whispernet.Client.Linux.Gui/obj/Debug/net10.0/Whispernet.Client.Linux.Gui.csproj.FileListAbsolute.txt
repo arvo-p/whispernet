@@ -60,3 +60,5 @@
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Sdcb.SimdCodecs.Tiff.dll
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Sdcb.SimdCodecs.Webp.dll
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Jdenticon.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Whispernet.Storage.Sqlite.dll
+/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Client.Linux.Gui/bin/Debug/net10.0/Whispernet.Storage.Sqlite.pdb

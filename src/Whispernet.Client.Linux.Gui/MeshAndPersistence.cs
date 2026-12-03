@@ -1018,6 +1018,12 @@ public sealed partial class WhispernetGuiWindow
             {
                 IEnumerable<NodeId>? fallback = existingGov.KnownAuthorNodes.Count <= 1 ? knownPeersSnapshot : null;
                 _directMesh.RegisterGroup(existingGov, fallback);
+                if (_transport is DaemonMeshTransport daemonClient)
+                {
+                    _ = daemonClient.SubscribeGroupAsync(
+                        existingGov.GroupId,
+                        existingGov.GetRoomMemberEndpoints(_transport.SelfId));
+                }
                 TriggerBackgroundGroupSync(existingGov);
             }
 

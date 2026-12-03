@@ -153,7 +153,7 @@ public sealed class WhispernetClientFacade
                 _dmRepo,
                 governedGroupsProvider);
             await dmService.HydrateFromStorageAsync(ct).ConfigureAwait(false);
-            await dmService.ConsumeTestLoopbackInboxAsync(ct).ConfigureAwait(false);
+            await dmService.ConsumeTestLoopbackInboxAsync().ConfigureAwait(false);
 
             if (transport is DaemonMeshTransport daemonClient)
             {
@@ -225,114 +225,6 @@ public sealed class WhispernetClientFacade
             Avatars.EnsureAvatarInBackground(AvatarKind.Peer, _session.Profile.AuthorId.Value);
         }
         EnsureTrustedPeerAvatars();
-    }
-
-    public async Task<MeshRuntimeHandle> StartMeshRuntimeAsync(
-        string rootDirectory,
-        Func<IReadOnlyList<GroupGovernanceState>> governedGroupsProvider,
-        Func<GroupId, IReadOnlyDictionary<string, string>>? memberDisplayNamesProvider = null,
-        string alpn = "/whispernet/direct/1",
-        bool forceStandalone = false,
-        Action<NodeId, NodeRole, DateTimeOffset>? onDaemonPeerSeen = null,
-        CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
-        ArgumentNullException.ThrowIfNull(governedGroupsProvider);
-
-        StopMeshRuntime();
-
-        if (_peerCacheRepo is null)
-        {
-            string cacheDbPath = WhispernetPaths.GetPeerCacheDbPath(rootDirectory);
-            _peerCacheRepo = new SqlitePeerCacheRepository(cacheDbPath);
-            await _peerCacheRepo.InitializeAsync(ct).ConfigureAwait(false);
-        }
-
-        IMeshTransport? transport = null;
-        if (!forceStandalone)
-        {
-            var daemonClient = new DaemonMeshTransport();
-            try
-            {
-                await daemonClient.ConnectAsync(ct).ConfigureAwait(false);
-                daemonClient.PeerSeen += seen =>
-                {
-                    onDaemonPeerSeen?.Invoke(seen.NodeId, seen.Role, seen.SeenAtUtc);
-                    _dmService?.RecordPeerActivity(null, seen.NodeId, seen.SeenAtUtc);
-                };
-                transport = daemonClient;
-                StatusChanged?.Invoke($"Connected to whispernetd (SelfId={daemonClient.SelfId.Value}).");
-            }
-            catch (Exception ex)
-            {
-                StatusChanged?.Invoke($"whispernetd not reachable ({ex.GetType().Name}); using in-process Iroh.");
-                daemonClient.Dispose();
-            }
-        }
-
-        if (transport is null)
-        {
-            string keyPath = _session is not null
-                ? Path.Combine(_session.AccountDirectory, "iroh_node.key")
-                : Path.Combine(rootDirectory, "iroh_node.key");
-            string secretKeyB32 = IrohEndpointAdapter.GenerateOrLoadSecretKeyBase32(keyPath);
-            transport = IrohEndpointAdapter.CreateAndBind(
-                alpn: alpn,
-                secretKeyBase32: secretKeyB32,
-                enableRelay: true,
-                onlineTimeoutMs: 3000);
-        }
-
-        var meshService = new GroupMeshService(transport, _peerCacheRepo);
-        if (memberDisplayNamesProvider is not null)
-        {
-            meshService.MemberDisplayNamesProvider = memberDisplayNamesProvider;
-        }
-
-        DirectMessagingService? dmService = null;
-        if (_session is not null)
-        {
-            string dmDbPath = WhispernetPaths.GetDirectMessagesDbPath(rootDirectory, _session.Profile.AuthorId);
-            _dmRepo = new SqliteDirectMessageRepository(dmDbPath);
-            await _dmRepo.InitializeAsync(ct).ConfigureAwait(false);
-            dmService = new DirectMessagingService(
-                _accountService,
-                _session,
-                transport,
-                meshService,
-                _dmRepo,
-                governedGroupsProvider);
-            await dmService.HydrateFromStorageAsync(ct).ConfigureAwait(false);
-            await dmService.ConsumeTestLoopbackInboxAsync(ct).ConfigureAwait(false);
-
-            if (transport is DaemonMeshTransport daemonClient)
-            {
-                IReadOnlyList<string> tags = dmService.ComputeExpectedBlindTags(DateTimeOffset.UtcNow);
-                if (tags.Count > 0)
-                {
-                    _ = daemonClient.RegisterWatchTagsAsync(_session.Profile.AuthorId, tags, ct);
-                }
-            }
-        }
-
-        AttachRuntime(_session, transport, meshService, dmService);
-        return new MeshRuntimeHandle(transport, meshService, dmService, transport is DaemonMeshTransport);
-    }
-
-    public void StopMeshRuntime()
-    {
-        if (_meshService is not null)
-        {
-            _meshService.GroupStateChanged -= OnMeshGroupStateChanged;
-            _meshService.RosterSyncReceived -= OnMeshRosterSyncReceived;
-        }
-
-        _dmService?.Dispose();
-        _dmService = null;
-        _dmRepo = null;
-        _meshService = null;
-        _transport?.Dispose();
-        _transport = null;
     }
 
     private void OnMeshGroupStateChanged(GroupId groupId, GroupActivityState state)
@@ -530,6 +422,7 @@ public sealed class WhispernetClientFacade
             }
         }
         _meshService?.RegisterGroup(gov);
+        SubscribeGroupIfDaemon(gov);
         _dmService?.RegisterContactsFromGroup(gov);
         StatusChanged?.Invoke($"Created group '{gov.CurrentManifest.Title}'.");
         return gov;
@@ -580,6 +473,7 @@ public sealed class WhispernetClientFacade
             cancellationToken: ct).ConfigureAwait(false);
         if (_meshService is not null){
             _meshService.RegisterGroup(group);
+            SubscribeGroupIfDaemon(group);
             await _meshService.BroadcastSyncPayloadAsync(group.GroupId, ct).ConfigureAwait(false);
         }
         StatusChanged?.Invoke($"Updated config for '{updated.Title}' (v{updated.Version}).");
@@ -726,10 +620,21 @@ public sealed class WhispernetClientFacade
         if (_meshService is not null)
         {
             _meshService.RegisterGroup(group);
+            SubscribeGroupIfDaemon(group);
             await _meshService.BroadcastSyncPayloadAsync(group.GroupId, ct).ConfigureAwait(false);
         }
         StatusChanged?.Invoke($"Removed moderator {targetAuthorId} from '{group.CurrentManifest.Title}'.");
         return action;
+    }
+
+    private void SubscribeGroupIfDaemon(GroupGovernanceState group)
+    {
+        if (_transport is DaemonMeshTransport daemonClient)
+        {
+            _ = daemonClient.SubscribeGroupAsync(
+                group.GroupId,
+                group.GetRoomMemberEndpoints(daemonClient.SelfId));
+        }
     }
 
     // =========================================================================

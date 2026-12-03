@@ -215,7 +215,9 @@ public sealed record ModerationAction(
 public sealed record GroupStateDigest(
     GroupId GroupId,
     ulong ManifestVersion,
-    string ModerationStateHash);
+    string ModerationStateHash,
+    string? ModeratorStateHash = null,
+    string? MembersStateHash = null);
 
 /// <summary>
 /// Jeton de pré-approbation signé par un modérateur et embarqué dans un lien d'invitation.

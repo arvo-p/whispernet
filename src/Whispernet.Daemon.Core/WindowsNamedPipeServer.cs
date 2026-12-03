@@ -83,6 +83,7 @@ public sealed class WindowsNamedPipeServer : IAsyncDisposable
         {
             _clients.Add(clientStream);
         }
+        _host.NotifyIpcClientConnected();
 
         try
         {
@@ -103,6 +104,7 @@ public sealed class WindowsNamedPipeServer : IAsyncDisposable
         }
         finally
         {
+            _host.NotifyIpcClientDisconnected();
             lock (_clientsLock)
             {
                 _clients.Remove(clientStream);
@@ -137,8 +139,14 @@ public sealed class WindowsNamedPipeServer : IAsyncDisposable
 
                 case DaemonIpcMessageKind.SubscribeGroupRequest when req.SubscribeGroup is not null:
                 {
-                    bool ok = await _host.SubscribeGroupAsync(req.SubscribeGroup, ct).ConfigureAwait(false);
-                    return new DaemonIpcEnvelope(DaemonIpcMessageKind.SubscribeGroupResponse, req.RequestId, ok);
+                    IReadOnlyList<byte[]> buffered = await _host.SubscribeGroupAsync(req.SubscribeGroup, ct).ConfigureAwait(false);
+                    return new DaemonIpcEnvelope(DaemonIpcMessageKind.SubscribeGroupResponse, req.RequestId, true, MatchedBundles: buffered);
+                }
+
+                case DaemonIpcMessageKind.SetAvailabilityRequest when req.SetAvailability is not null:
+                {
+                    _host.SetAvailability(req.SetAvailability.State);
+                    return new DaemonIpcEnvelope(DaemonIpcMessageKind.SetAvailabilityResponse, req.RequestId, true);
                 }
 
                 case DaemonIpcMessageKind.ConnectPeerRequest when req.ConnectTargetNodeId is NodeId nid:

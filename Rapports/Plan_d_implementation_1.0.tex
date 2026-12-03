@@ -473,6 +473,34 @@ Le modèle Sans-I/O sépare le cerveau du protocole (règles en mémoire) de la 
     \item \textbf{Mainline DHT (BEP-44)} : annuaire par \texttt{NodeId} (max 1\,000 octets, TTL 2 heures, 1--5 s) pour connexions d'amorçage, reprise après absence et fusion d'îlots (\texttt{PartitionHealTimer} toutes les 3 minutes).
 \end{itemize}
 
+\subsection{Protection anti-spam : Hashcash 8\,Kio}
+
+\begin{pedagogie}{Hashcash en mémoire RAM}
+\textbf{Hashcash} impose un calcul d'attente seulement en cas d'envoi en rafale, pour freiner le spam sans gêner l'usage de tous les jours. L'usage d'un tampon de \textbf{8\,Kio} en RAM bloque l'avantage des puces de minage (ASIC/CORDIC).
+\end{pedagogie}
+
+\begin{center}
+    \includegraphics[width=0.88\linewidth]{image13.png}
+\end{center}
+
+Sous quota, 0 calcul. Au-delà, la difficulté augmente de \textbf{+2 bits} par excès (travail $\times 4$), avec un tampon de \textbf{8\,Kio} (256 blocs de 32 octets) et blocage de la saisie (\texttt{IsComposerBlocked}).
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Classe} & \textbf{Paquets} & \textbf{Quota} & \textbf{Base} & \textbf{Pas / Plafond} \\
+\midrule
+\texttt{HumanMessage} & Chat, DM & 8 / 10\,s & 4 bits & +2 bits / max 24 \\
+\texttt{EphemeralControl} & Frappe, ACK & 6 / 10\,s & Rejet & — \\
+\texttt{BulkSync} & \texttt{DagSyncBatch}, \texttt{RosterSync} & 40 / 10\,s & 4 bits & +2 bits / max 20 \\
+\texttt{UnsolicitedRequest} & \texttt{FriendRequest}, \texttt{JoinRequest} & 2 / 60\,s & 6 bits & +2 bits / max 24 \\
+\texttt{DtnRelay} & \texttt{DtnBundle}, \texttt{DtnTagQuery} & 15 / 10\,s & 6 bits & +2 bits / max 24 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
 \newpage
 
 \section{Couche d'application (\texttt{Whispernet.App.Messaging})}
@@ -511,6 +539,17 @@ Un \textbf{CRDT} fusionne les décisions de modération sans serveur de manière
     \item \textbf{\texttt{ChatEvent} DAG} : 1 à 15 parents, horloge de Lamport, départage par \texttt{timestamp\_ms} et signature ECDSA P-256.
 \end{itemize}
 
+\subsection{Synchronisation partielle par condensats (\texttt{GroupStateDigest})}
+
+\begin{pedagogie}{Condensats par partie}
+Au lieu de renvoyer tout le manifeste (dont l'icône WebP de 32\,Ko) et toute la liste des membres à chaque ping, chaque appareil calcule trois empreintes (manifeste, modérateurs, membres). Les pairs comparent ces trois empreintes et n'envoient que la partie qui change, soit 0 octet quand tout concorde.
+\end{pedagogie}
+
+\begin{itemize}
+    \item \textbf{Condensats (\texttt{GroupGovernanceState.GetDigest})} : \texttt{GroupStateDigest} rassemble \texttt{ManifestVersion}, \texttt{ModeratorStateHash} (\texttt{ComputeModeratorStateHash}) et \texttt{MembersStateHash} (\texttt{ComputeMembersStateHash}).
+    \item \textbf{Échange (\texttt{GroupMeshService})} : \texttt{SendGroupDigestAsync} et \texttt{BroadcastGroupDigestAsync} envoient \texttt{GroupWirePacketKind.GroupDigestSync} ; \texttt{HandleGroupDigestSyncAsync} compare les trois champs et répond via \texttt{BuildSyncPayload(groupId, includeManifest, includeModerators, includeMembers)} avec \texttt{ManifestOmitted = true} quand \texttt{ManifestVersion} concorde.
+\end{itemize}
+
 \subsection{Identicons des hash et icônes de groupe}
 
 \begin{pedagogie}{Jdenticon-net, WebP et Sdcb.SimdCodecs}
@@ -540,29 +579,70 @@ Chaque groupe maintient une liste de voisins (\texttt{ActiveView}) via QUIC. Au-
     \end{itemize}
 \end{itemize}
 
-\section{Protection anti-spam : Hashcash 8\,Kio}
+\section{Démon d'arrière-plan (\texttt{whispernetd}) et IPC}
 
-\begin{pedagogie}{Hashcash en mémoire RAM}
-\textbf{Hashcash} impose un calcul d'attente seulement en cas d'envoi en rafale, pour freiner le spam sans gêner l'usage de tous les jours. L'usage d'un tampon de \textbf{8\,Kio} en RAM bloque l'avantage des puces de minage (ASIC/CORDIC).
+\begin{pedagogie}{Démon système et IPC}
+Un \textbf{démon} tourne en arrière-plan sur la machine : il garde la connexion P2P en écoute et stocke les paquets DTN même sans interface à l'écran. L'\textbf{IPC} (D-Bus sous Linux, Named Pipe sous Windows) sert de passerelle entre ce service et l'application de bureau.
 \end{pedagogie}
 
-\begin{center}
-    \includegraphics[width=0.88\linewidth]{image13.png}
-\end{center}
+\subsection{Fonctionnement du démon}
 
-Sous quota, 0 calcul. Au-delà, la difficulté augmente de \textbf{+2 bits} par excès (travail $\times 4$), avec un tampon de \textbf{8\,Kio} (256 blocs de 32 octets) et blocage de la saisie (\texttt{IsComposerBlocked}).
+\begin{itemize}
+    \item \textbf{Démarrage et identité réseau} : \texttt{WhispernetDaemonHost} ouvre les bases SQLite (\texttt{SqlitePeerCacheRepository}, \texttt{SqliteDirectMessageRepository}), charge les paquets DTN en cours et jusqu'à 100 pairs du cache, lie un point \texttt{IrohEndpointAdapter} avec la clé \texttt{daemon\_iroh.key} (ALPN \texttt{/whispernet/direct/1}, avec relais) puis lance \texttt{StartAcceptLoop}.
+    \item \textbf{Relais DTN et suivi des pairs} : \texttt{HandleIncomingRawPayload} traite chaque \texttt{GroupWirePacket} :
+    \begin{itemize}
+        \item \texttt{DtnBundle} : avant échéance, contrôle de correspondance avec \texttt{\_watchedTagsByAuthor} pour remise par IPC ; si \texttt{HopCount < MaxHops}, incrément de \texttt{HopCount} et écriture en SQLite (\texttt{UpsertDtnBundleAsync}) même sans session utilisateur.
+        \item \texttt{DtnTagQuery} : recherche SQLite (\texttt{QueryDtnBundlesByBlindTagsAsync}) et envoi au demandeur par \texttt{SendUniAsync}.
+        \item \emph{Activité des pairs} (\texttt{DirectMessage}, \texttt{RosterSync}, \texttt{DagSyncRequest}, \texttt{DagSyncBatch}, \texttt{DtnTagQuery}) : mise à jour de \texttt{\_onlinePeers}, écriture dans \texttt{SqlitePeerCacheRepository} et émission de \texttt{PeerSeenAvailable}.
+        \item \emph{Autres paquets} : envoi vers les clients IPC par \texttt{IncomingPacketAvailable}.
+    \end{itemize}
+    \item \textbf{Connexion client et repli} : \texttt{WhispernetClientFacade.StartMeshRuntimeAsync} tente \texttt{DaemonMeshTransport.ConnectAsync} ; en cas de succès, \texttt{RegisterWatchTagsAsync} récupère les paquets DTN en attente. Sans réponse du démon (ou avec \texttt{forceStandalone}), bascule vers un \texttt{IrohEndpointAdapter} dans le processus (\texttt{iroh\_node.key}).
+    \item \textbf{Transport IPC par système} : D-Bus de session sous Linux (\texttt{org.whispernet.Daemon} sur \texttt{/org/whispernet/Daemon}, signaux \texttt{IncomingPacket} et \texttt{PeerSeen}) ; Named Pipe sous Windows (\texttt{\textbackslash\textbackslash.\textbackslash pipe\textbackslash whispernetd}, trames JSON avec en-tête de taille sur 4 octets, plafond 16\,Mio, ACL \texttt{AuthenticatedUserSid} en lecture/écriture et \texttt{LocalSystemSid} en contrôle).
+\end{itemize}
+
+\subsection{Mode \texttt{HybernatingMode}, relais sans client et limite de 2 pairs}
+
+\begin{pedagogie}{Mode \texttt{HybernatingMode} et limite à 2 par \texttt{ActiveView}}
+Quand l'interface ferme, le démon passe en \textbf{\texttt{HybernatingMode}} : il reçoit et stocke les messages de groupe sur disque pour le réveil de l'interface, puis relaie vers 3 pairs au plus. Les pairs du groupe gardent au plus 2 voisins en \texttt{HybernatingMode} dans leur \texttt{ActiveView}, afin de laisser ces démons recevoir les messages tout en cherchant des pairs \texttt{Open} ailleurs.
+\end{pedagogie}
+
+\begin{itemize}
+    \item \textbf{Actions du démon sans client IPC (\texttt{HybernatingMode})} :
+    \begin{itemize}
+        \item \emph{Relais DTN et PeerCache} : stockage SQLite des \texttt{DtnBundle}, réponse aux \texttt{DtnTagQuery} et mise à jour de \texttt{SqlitePeerCacheRepository}.
+        \item \emph{Tampon de groupe en SQLite} : réception sans limitation de débit des paquets de groupe (\texttt{Chat}, \texttt{DagSyncBatch}, \texttt{RosterSync}, \texttt{ModerationAction}) inscrits par \texttt{SubscribeGroupAsync}, avec écriture dans \texttt{daemon\_group\_packets} (\texttt{EnqueueDaemonGroupPacketAsync}, plafond 50 paquets par groupe, durée 24\,h) et restitution lors de la reconnexion (\texttt{DrainDaemonGroupPacketsAsync}).
+        \item \emph{Relais vers le groupe (\texttt{HandleHybernatingGroupPacketAsync})} : déduplication par empreinte SHA-256 (\texttt{RelayDedupCacheMaxEntries = 512}, 10\,min), limitation de débit sur l'envoi seul (20 paquets / 10\,s par groupe) et transmission vers 3 pairs au plus (\texttt{MaxHybernatingRelayPeersPerGroup = 3}, priorité aux pairs \texttt{Open}).
+        \item \emph{Signalement d'état et recommandation de pairs} : réponse \texttt{PeerAvailabilityNotice(HybernatingMode)} aux requêtes \texttt{DagSyncRequest} et \texttt{GroupPeerDiscoveryRequest}, avec une liste \texttt{SuggestedPeers} de 6 pairs au plus (\texttt{MaxReferredPeersPerResponse = 6}) issue de \texttt{daemon\_group\_peers} : pairs vus en ligne sous 15\,min (\texttt{OnlinePeerRecencyWindow}) et \texttt{Open} en tête, puis pairs en ligne en \texttt{HybernatingMode}, puis repli vers les pairs du groupe hors ligne.
+    \end{itemize}
+    \item \textbf{Configuration (\texttt{ConnectionBudgetConfig})} : fichier \texttt{ConnectionBudgetConfig.cs} regroupant les seuils du budget (\texttt{MaxHotGroups = 10}, \texttt{ColdActiveViewSize = 2}, \texttt{HotIdleTimeout = 30 min}) et du mode \texttt{HybernatingMode} (\texttt{MaxHybernatingPeersInActiveView = 2}, \texttt{MaxHybernatingRelayPeersPerGroup = 3}, \texttt{HybernatingGroupRelayRateLimitPer10s = 20}, \texttt{MaxBufferedGroupPacketsPerGroup = 50}).
+    \item \textbf{Limite à 2 pairs \texttt{HybernatingMode} dans \texttt{ActiveView} (\texttt{GroupMeshService})} : lors de \texttt{RegisterConversation} et \texttt{GetPreferredSyncPeers}, placement des pairs \texttt{Open} en tête ; ajout d'au plus 2 pairs \texttt{HybernatingMode} dans \texttt{ActiveView} et envoi du surplus vers \texttt{PassiveView}, avec recherche d'autres pairs \texttt{Open} au-delà de ce seuil.
+\end{itemize}
+
+\subsection{Rôle des projets du démon}
 
 \begin{center}
 \footnotesize
-\begin{tabular}{@{}llccc@{}}
+\begin{tabular}{@{}p{4.8cm}p{10.2cm}@{}}
 \toprule
-\textbf{Classe} & \textbf{Paquets} & \textbf{Quota} & \textbf{Base} & \textbf{Pas / Plafond} \\
+\textbf{Projet} & \textbf{Rôle et contenu} \\
 \midrule
-\texttt{HumanMessage} & Chat, DM & 8 / 10\,s & 4 bits & +2 bits / max 24 \\
-\texttt{EphemeralControl} & Frappe, ACK & 6 / 10\,s & Rejet & — \\
-\texttt{BulkSync} & \texttt{DagSyncBatch}, \texttt{RosterSync} & 40 / 10\,s & 4 bits & +2 bits / max 20 \\
-\texttt{UnsolicitedRequest} & \texttt{FriendRequest}, \texttt{JoinRequest} & 2 / 60\,s & 6 bits & +2 bits / max 24 \\
-\texttt{DtnRelay} & \texttt{DtnBundle}, \texttt{DtnTagQuery} & 15 / 10\,s & 6 bits & +2 bits / max 24 \\
+\texttt{Whispernet.Daemon.Contracts} &
+Constantes IPC (\texttt{DBusServiceName}, \texttt{WindowsPipeName}), DTO (\texttt{DaemonStatusDto}, \texttt{RegisterWatchTagsRequest}, \texttt{SendWirePacketRequest}, \texttt{SubscribeGroupRequest}, \texttt{DaemonIncomingPacketDto}, \texttt{DaemonPeerSeenDto}), enveloppe \texttt{DaemonIpcEnvelope} et cadrage \texttt{DaemonIpcFraming}. \\
+\midrule
+\texttt{Whispernet.Daemon.Core} &
+Moteur \texttt{WhispernetDaemonHost} (Iroh, cache SQLite, stockage et requête DTN) et serveurs IPC \texttt{LinuxDBusServer} (\texttt{Tmds.DBus.Protocol}) et \texttt{WindowsNamedPipeServer} (Named Pipe avec ACL). \\
+\midrule
+\texttt{Whispernet.Daemon.Client} &
+Implémentation \texttt{DaemonMeshTransport} de \texttt{IMeshTransport} pour le dialogue client $\leftrightarrow$ démon (D-Bus ou Named Pipe), l'envoi de paquets, l'enregistrement des tags DTN et la réception des événements \texttt{IncomingPacket} et \texttt{PeerSeen}. \\
+\midrule
+\texttt{Whispernet.Daemon.Linux} &
+Exécutable Linux \texttt{whispernetd} (\texttt{--root}/\texttt{--data-dir}, \texttt{--alpn}, \texttt{--dbus}) lançant \texttt{WhispernetDaemonHost} et \texttt{LinuxDBusServer}. \\
+\midrule
+\texttt{Whispernet.Daemon.Windows.Service} &
+Service Windows \texttt{WhispernetDaemon} (\texttt{BackgroundService}) exécutant \texttt{WhispernetDaemonHost} et \texttt{WindowsNamedPipeServer} dans \texttt{\%ProgramData\%\textbackslash Whispernet\textbackslash daemon}. \\
+\midrule
+\texttt{Whispernet.Daemon.Windows.Tray} &
+Compagnon de zone de notification Windows (\texttt{NotifyIcon}) interrogeant \texttt{GetStatusAsync} toutes les 4\,s, affichant le nombre de pairs et de paquets DTN, lançant \texttt{Whispernet.Client.Wpf.exe}, copiant \texttt{NodeId}/ticket et pilotant le service \texttt{WhispernetDaemon}. \\
 \bottomrule
 \end{tabular}
 \end{center}
