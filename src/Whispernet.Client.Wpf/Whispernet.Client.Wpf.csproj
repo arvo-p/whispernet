@@ -15,4 +15,9 @@
     <ProjectReference Include="..\Whispernet.Daemon.Contracts\Whispernet.Daemon.Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Jdenticon-net" Version="3.1.2" />
+    <PackageReference Include="Sdcb.SimdCodecs" Version="2.1.0" />
+  </ItemGroup>
+
 </Project>

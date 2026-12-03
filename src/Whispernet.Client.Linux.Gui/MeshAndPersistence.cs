@@ -723,52 +723,36 @@ public sealed partial class WhispernetGuiWindow
                 return;
             }
 
-            await EnsurePeerCacheAsync().ConfigureAwait(false);
             string? arg = tokens.Count >= 3 ? tokens[2] : null;
             string alpn = arg is not null && arg.StartsWith('/') ? arg : "/whispernet/direct/1";
             bool forceStandalone = tokens.Any(static t => t.Equals("--standalone", StringComparison.OrdinalIgnoreCase));
 
-            if (!forceStandalone)
-            {
-                var daemonClient = new DaemonMeshTransport();
-                try
+            MeshRuntimeHandle runtime = await _facade.StartMeshRuntimeAsync(
+                _effectiveRoot,
+                () =>
                 {
-                    await daemonClient.ConnectAsync().ConfigureAwait(false);
-                    daemonClient.PeerSeen += seen => RecordPeerSeen(seen.NodeId, seen.Role, seen.SeenAtUtc);
-                    _transport = daemonClient;
-                    AddLog(GuiLogTheme.Mesh, $"Connected to background daemon whispernetd (SelfId={daemonClient.SelfId}).");
-                }
-                catch (Exception ex)
-                {
-                    AddLog(GuiLogTheme.Mesh, $"whispernetd not reachable ({ex.GetType().Name}: {ex.Message}); falling back to in-process Iroh.");
-                    daemonClient.Dispose();
-                }
-            }
+                    lock (_stateLock)
+                    {
+                        return _governedGroups.Values.ToList();
+                    }
+                },
+                BuildMemberDisplayNamesForGroup,
+                alpn,
+                forceStandalone,
+                (nid, role, seenAt) => RecordPeerSeen(nid, role, seenAt)).ConfigureAwait(false);
 
-            if (_transport is null)
+            _transport = runtime.Transport;
+            _directMesh = runtime.MeshService;
+            _dmService = runtime.DmService;
+            _boundAlpn = alpn;
+            if (runtime.IsDaemonConnected)
             {
-                string? secretKeyB32;
-                if (_activeSession is not null)
-                {
-                    string accountKeyPath = Path.Combine(_activeSession.AccountDirectory, "iroh_node.key");
-                    secretKeyB32 = IrohEndpointAdapter.GenerateOrLoadSecretKeyBase32(accountKeyPath);
-                }
-                else
-                {
-                    string irohKeyPath = Path.Combine(_effectiveRoot, "iroh_node.key");
-                    secretKeyB32 = IrohEndpointAdapter.GenerateOrLoadSecretKeyBase32(irohKeyPath);
-                }
-
-                _boundSecretKeyB32 = secretKeyB32;
-                _boundAlpn = alpn;
-                _transport = IrohEndpointAdapter.CreateAndBind(
-                    alpn: alpn,
-                    secretKeyBase32: secretKeyB32,
-                    enableRelay: true,
-                    onlineTimeoutMs: 3000);
+                AddLog(GuiLogTheme.Mesh, $"Connected to background daemon whispernetd (SelfId={_transport.SelfId}).");
             }
-            _directMesh = new GroupMeshService(_transport, _peerCache);
-            _directMesh.MemberDisplayNamesProvider = BuildMemberDisplayNamesForGroup;
+            else
+            {
+                AddLog(GuiLogTheme.Mesh, $"Bound in-process Iroh mesh (SelfId={_transport.SelfId}).");
+            }
 
             _directMesh.MessageReceived += msg =>
             {
@@ -1257,21 +1241,9 @@ public sealed partial class WhispernetGuiWindow
             }
         }
 
-        if (_dmService is null && _transport is not null && _directMesh is not null)
+        if (_dmService is not null && !_dmEventsWired)
         {
-            _dmService = new DirectMessagingService(
-                _accountService,
-                _activeSession,
-                _transport,
-                _directMesh,
-                _dmRepo,
-                () =>
-                {
-                    lock (_stateLock)
-                    {
-                        return _governedGroups.Values.ToList();
-                    }
-                });
+            _dmEventsWired = true;
 
             _dmService.MessageQueued += rec =>
             {
@@ -1349,17 +1321,19 @@ public sealed partial class WhispernetGuiWindow
         }
     }
 
+    private bool _dmEventsWired;
+
     private void StopMeshInternal()
     {
-        _dmService?.Dispose();
+        _dmEventsWired = false;
         _dmService = null;
         _dmRepo = null;
         _meshCts?.Cancel();
         _meshCts?.Dispose();
         _meshCts = null;
         _directMesh = null;
-        _transport?.Dispose();
         _transport = null;
+        _facade.StopMeshRuntime();
         _uiDirty = true;
     }
 

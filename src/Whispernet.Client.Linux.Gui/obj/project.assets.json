@@ -237,49 +237,6 @@
           }
         }
       },
-      "DiceBear.Core/11.1.0": {
-        "type": "package",
-        "dependencies": {
-          "DiceBear.Schema": "[3.1.0, 4.0.0)",
-          "JsonSchema.Net": "[9.4.0, 10.0.0)"
-        },
-        "compile": {
-          "lib/net8.0/DiceBear.Core.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/net8.0/DiceBear.Core.dll": {
-            "related": ".xml"
-          }
-        }
-      },
-      "DiceBear.Schema/3.1.0": {
-        "type": "package",
-        "compile": {
-          "lib/netstandard2.0/DiceBear.Schema.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/netstandard2.0/DiceBear.Schema.dll": {
-            "related": ".xml"
-          }
-        }
-      },
-      "DiceBear.Styles/11.1.0": {
-        "type": "package",
-        "compile": {
-          "lib/netstandard2.0/DiceBear.Styles.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/netstandard2.0/DiceBear.Styles.dll": {
-            "related": ".xml"
-          }
-        }
-      },
       "ExCSS/4.3.1": {
         "type": "package",
         "compile": {
@@ -289,65 +246,273 @@
           "lib/net8.0/ExCSS.dll": {}
         }
       },
-      "Humanizer.Core/3.0.10": {
+      "Jdenticon-net/3.1.2": {
         "type": "package",
         "compile": {
-          "lib/net10.0/Humanizer.dll": {
+          "lib/netstandard2.1/Jdenticon.dll": {
             "related": ".xml"
           }
         },
         "runtime": {
-          "lib/net10.0/Humanizer.dll": {
-            "related": ".xml"
-          }
-        },
-        "build": {
-          "buildTransitive/Humanizer.Core.targets": {}
-        }
-      },
-      "Json.More.Net/3.0.1": {
-        "type": "package",
-        "compile": {
-          "lib/net10.0/Json.More.dll": {
-            "related": ".xml"
-          }
-        },
-        "runtime": {
-          "lib/net10.0/Json.More.dll": {
+          "lib/netstandard2.1/Jdenticon.dll": {
             "related": ".xml"
           }
         }
       },
-      "JsonPointer.Net/7.0.2": {
+      "Sdcb.SimdCodecs/2.1.0": {
         "type": "package",
         "dependencies": {
-          "Humanizer.Core": "3.0.10",
-          "Json.More.Net": "3.0.1"
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0",
+          "Sdcb.SimdCodecs.Bmp": "2.1.0",
+          "Sdcb.SimdCodecs.Gif": "2.1.0",
+          "Sdcb.SimdCodecs.Ico": "2.1.0",
+          "Sdcb.SimdCodecs.Jbig2": "2.1.0",
+          "Sdcb.SimdCodecs.Jpeg": "2.1.0",
+          "Sdcb.SimdCodecs.Jpeg.GainMap": "2.1.0",
+          "Sdcb.SimdCodecs.Jpeg2000": "2.1.0",
+          "Sdcb.SimdCodecs.Png": "2.1.0",
+          "Sdcb.SimdCodecs.Pnm": "2.1.0",
+          "Sdcb.SimdCodecs.Qoi": "2.1.0",
+          "Sdcb.SimdCodecs.Tiff": "2.1.0",
+          "Sdcb.SimdCodecs.Webp": "2.1.0"
         },
         "compile": {
-          "lib/net10.0/JsonPointer.Net.dll": {
+          "lib/net10.0/Sdcb.SimdCodecs.dll": {
             "related": ".xml"
           }
         },
         "runtime": {
-          "lib/net10.0/JsonPointer.Net.dll": {
+          "lib/net10.0/Sdcb.SimdCodecs.dll": {
             "related": ".xml"
           }
         }
       },
-      "JsonSchema.Net/9.4.0": {
+      "Sdcb.SimdCodecs.Abstractions/2.1.0": {
         "type": "package",
-        "dependencies": {
-          "JsonPointer.Net": "7.0.2"
-        },
         "compile": {
-          "lib/net9.0/JsonSchema.Net.dll": {
-            "related": ".pdb;.xml"
+          "lib/net10.0/Sdcb.SimdCodecs.Abstractions.dll": {
+            "related": ".xml"
           }
         },
         "runtime": {
-          "lib/net9.0/JsonSchema.Net.dll": {
-            "related": ".pdb;.xml"
+          "lib/net10.0/Sdcb.SimdCodecs.Abstractions.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Bmp/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0",
+          "Sdcb.SimdCodecs.Png": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Bmp.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Bmp.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Color.Icc/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Color.Icc.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Color.Icc.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Gif/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Gif.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Gif.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Ico/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0",
+          "Sdcb.SimdCodecs.Bmp": "2.1.0",
+          "Sdcb.SimdCodecs.Png": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Ico.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Ico.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Jbig2/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Jbig2.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Jbig2.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Jpeg/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Jpeg.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Jpeg.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Jpeg.GainMap/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0",
+          "Sdcb.SimdCodecs.Color.Icc": "2.1.0",
+          "Sdcb.SimdCodecs.Jpeg": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Jpeg.GainMap.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Jpeg.GainMap.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Jpeg2000/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Jpeg2000.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Jpeg2000.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Png/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0",
+          "Sdcb.SimdCodecs.Color.Icc": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Png.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Png.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Pnm/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Pnm.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Pnm.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Qoi/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Qoi.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Qoi.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Tiff/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0",
+          "Sdcb.SimdCodecs.Jpeg": "2.1.0",
+          "Sdcb.SimdCodecs.Png": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Tiff.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Tiff.dll": {
+            "related": ".xml"
+          }
+        }
+      },
+      "Sdcb.SimdCodecs.Webp/2.1.0": {
+        "type": "package",
+        "dependencies": {
+          "Sdcb.SimdCodecs.Abstractions": "2.1.0"
+        },
+        "compile": {
+          "lib/net10.0/Sdcb.SimdCodecs.Webp.dll": {
+            "related": ".xml"
+          }
+        },
+        "runtime": {
+          "lib/net10.0/Sdcb.SimdCodecs.Webp.dll": {
+            "related": ".xml"
           }
         }
       },
@@ -696,53 +861,6 @@
         "logo_c-256.png"
       ]
     },
-    "DiceBear.Core/11.1.0": {
-      "sha512": "oZ8ERb8CbmcQjxDMNNacDXceLu3kYCA2nG3TIc/eULIbdfbyG7HGS58M/UlmKQhXpMSUP9czT9jaSCpasXDHqw==",
-      "type": "package",
-      "path": "dicebear.core/11.1.0",
-      "files": [
-        ".nupkg.metadata",
-        ".signature.p7s",
-        "LICENSE",
-        "README.md",
-        "dicebear.core.11.1.0.nupkg.sha512",
-        "dicebear.core.nuspec",
-        "lib/net8.0/DiceBear.Core.dll",
-        "lib/net8.0/DiceBear.Core.xml",
-        "lib/netstandard2.0/DiceBear.Core.dll",
-        "lib/netstandard2.0/DiceBear.Core.xml"
-      ]
-    },
-    "DiceBear.Schema/3.1.0": {
-      "sha512": "ises8YDWbCW0A633z6vcFYsAYe6XcyuHrPl0Z2+VB8ras8SbGbl/YvbDcJXgw1y3+VbKMqNo9I7EwzN0U4Sh0w==",
-      "type": "package",
-      "path": "dicebear.schema/3.1.0",
-      "files": [
-        ".nupkg.metadata",
-        ".signature.p7s",
-        "LICENSE",
-        "README.md",
-        "dicebear.schema.3.1.0.nupkg.sha512",
-        "dicebear.schema.nuspec",
-        "lib/netstandard2.0/DiceBear.Schema.dll",
-        "lib/netstandard2.0/DiceBear.Schema.xml"
-      ]
-    },
-    "DiceBear.Styles/11.1.0": {
-      "sha512": "IKiJy8iU2wqDiJsX+oDy51R4ualOGShbkq+YNld8Cq4RfKWnMXRERr1SbU2B4IJlcSNEswhO7NzTMvgrZEEkjg==",
-      "type": "package",
-      "path": "dicebear.styles/11.1.0",
-      "files": [
-        ".nupkg.metadata",
-        ".signature.p7s",
-        "LICENSE.md",
-        "README.md",
-        "dicebear.styles.11.1.0.nupkg.sha512",
-        "dicebear.styles.nuspec",
-        "lib/netstandard2.0/DiceBear.Styles.dll",
-        "lib/netstandard2.0/DiceBear.Styles.xml"
-      ]
-    },
     "ExCSS/4.3.1": {
       "sha512": "A8UtcghHQlWxPJhJF5bsfEYO7068JHGTuJ7tzyyMjd5fE/N/xY1cVOUhzuLLFwMOCJVnM4mqSQc93W9fGfZ1kA==",
       "type": "package",
@@ -762,95 +880,281 @@
         "readme.md"
       ]
     },
-    "Humanizer.Core/3.0.10": {
-      "sha512": "yZIhtw8sYuvsONzQbZxWpR60tMWYHXoo0DL6nyOqSFiU5POjBTSEyWFpTQtJEZuy+oqiYTXKXY/Mjx7KnqIQFw==",
+    "Jdenticon-net/3.1.2": {
+      "sha512": "QWmCZab96VDUF+W6wt1d6jaAyBqqBx9ztmjUMjfPA8O4jmQzN9F0kYkGZx13hs9zEL6x9T1YSIoNphsd8S+byA==",
       "type": "package",
-      "path": "humanizer.core/3.0.10",
+      "path": "jdenticon-net/3.1.2",
       "files": [
         ".nupkg.metadata",
         ".signature.p7s",
-        "analyzers/dotnet/roslyn3.8/cs/Humanizer.Analyzers.dll",
-        "analyzers/dotnet/roslyn4.14/cs/Humanizer.Analyzers.dll",
-        "analyzers/dotnet/roslyn4.8/cs/Humanizer.Analyzers.dll",
-        "buildTransitive/Humanizer.Core.targets",
-        "humanizer.core.3.0.10.nupkg.sha512",
-        "humanizer.core.nuspec",
-        "lib/net10.0/Humanizer.dll",
-        "lib/net10.0/Humanizer.xml",
-        "lib/net48/Humanizer.dll",
-        "lib/net48/Humanizer.xml",
-        "lib/net8.0/Humanizer.dll",
-        "lib/net8.0/Humanizer.xml",
-        "lib/netstandard2.0/Humanizer.dll",
-        "lib/netstandard2.0/Humanizer.xml",
-        "logo.png"
+        "images/jdenticon-logo-net.png",
+        "jdenticon-net.3.1.2.nupkg.sha512",
+        "jdenticon-net.nuspec",
+        "lib/net20/Jdenticon.dll",
+        "lib/net20/Jdenticon.xml",
+        "lib/net35/Jdenticon.dll",
+        "lib/net35/Jdenticon.xml",
+        "lib/net40/Jdenticon.dll",
+        "lib/net40/Jdenticon.xml",
+        "lib/net45/Jdenticon.dll",
+        "lib/net45/Jdenticon.xml",
+        "lib/netstandard1.0/Jdenticon.dll",
+        "lib/netstandard1.0/Jdenticon.xml",
+        "lib/netstandard1.3/Jdenticon.dll",
+        "lib/netstandard1.3/Jdenticon.xml",
+        "lib/netstandard2.0/Jdenticon.dll",
+        "lib/netstandard2.0/Jdenticon.xml",
+        "lib/netstandard2.1/Jdenticon.dll",
+        "lib/netstandard2.1/Jdenticon.xml",
+        "readme.txt"
       ]
     },
-    "Json.More.Net/3.0.1": {
-      "sha512": "fRctF2J2SILYG6wqP21drmeEODmCVkVQ/b3MndDu2fT1swfySyUgq7ePCk+aENGlDcIm05fyfjh9vcuqDEfv3w==",
+    "Sdcb.SimdCodecs/2.1.0": {
+      "sha512": "ZXj1EL4i/WBHGqBFV/qWOzRuNxHa3Ed4LXtXy5OlvvmQkZW7+C4U6zD87HJsZcyXQFpRiFGHjiG/BS0XFhXk2A==",
       "type": "package",
-      "path": "json.more.net/3.0.1",
+      "path": "sdcb.simdcodecs/2.1.0",
       "files": [
         ".nupkg.metadata",
         ".signature.p7s",
-        "OSMFEULA.txt",
         "README.md",
-        "json-logo-256.png",
-        "json.more.net.3.0.1.nupkg.sha512",
-        "json.more.net.nuspec",
-        "lib/net10.0/Json.More.dll",
-        "lib/net10.0/Json.More.xml",
-        "lib/net8.0/Json.More.dll",
-        "lib/net8.0/Json.More.xml",
-        "lib/net9.0/Json.More.dll",
-        "lib/net9.0/Json.More.xml",
-        "lib/netstandard2.0/Json.More.dll",
-        "lib/netstandard2.0/Json.More.xml"
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.xml",
+        "linqpad-samples/all-formats.linq",
+        "linqpad-samples/decode-options.linq",
+        "linqpad-samples/encode.linq",
+        "linqpad-samples/opencvsharp.linq",
+        "linqpad-samples/quick-start.linq",
+        "linqpad-samples/skiasharp.linq",
+        "linqpad-samples/streaming.linq",
+        "sdcb.simdcodecs.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.nuspec"
       ]
     },
-    "JsonPointer.Net/7.0.2": {
-      "sha512": "oClYHv2ooeRrtPZyC9sb/Za/ie5pGhjTbNHlAyFg4XOCyU+606FdoZKS7UdaWvtsPlrF+U2w0Ja3TRvn5+spyA==",
+    "Sdcb.SimdCodecs.Abstractions/2.1.0": {
+      "sha512": "rktFNCAQOIbuPgVG4uPMYu8GUwqpTedW16/4R5+JAyeAomiGi3Z29lNGE5gIcHahpZmQPrcMfFEapIZDAEIuJg==",
       "type": "package",
-      "path": "jsonpointer.net/7.0.2",
+      "path": "sdcb.simdcodecs.abstractions/2.1.0",
       "files": [
         ".nupkg.metadata",
         ".signature.p7s",
-        "OSMFEULA.txt",
         "README.md",
-        "json-logo-256.png",
-        "jsonpointer.net.7.0.2.nupkg.sha512",
-        "jsonpointer.net.nuspec",
-        "lib/net10.0/JsonPointer.Net.dll",
-        "lib/net10.0/JsonPointer.Net.xml",
-        "lib/net8.0/JsonPointer.Net.dll",
-        "lib/net8.0/JsonPointer.Net.xml",
-        "lib/net9.0/JsonPointer.Net.dll",
-        "lib/net9.0/JsonPointer.Net.xml",
-        "lib/netstandard2.0/JsonPointer.Net.dll",
-        "lib/netstandard2.0/JsonPointer.Net.xml"
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Abstractions.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Abstractions.xml",
+        "sdcb.simdcodecs.abstractions.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.abstractions.nuspec"
       ]
     },
-    "JsonSchema.Net/9.4.0": {
-      "sha512": "muE4nPuzbD9x5XA1mkXJNqX4mhz47oF3EY8qFLY1pyUY7lhXFKq65t/dSKIHeNSLBV17zwZuq24MD1em90rMNg==",
+    "Sdcb.SimdCodecs.Bmp/2.1.0": {
+      "sha512": "XhMyBQLhkiUpTPXw4GcLSjBeGkgTtpH+gZKmcyfzRArRhaAFGuAfoE0Lb24FIclrb5zP9GyJv7jMgWmeCpebNw==",
       "type": "package",
-      "path": "jsonschema.net/9.4.0",
+      "path": "sdcb.simdcodecs.bmp/2.1.0",
       "files": [
         ".nupkg.metadata",
         ".signature.p7s",
-        "OSMFEULA.txt",
         "README.md",
-        "json-logo-256.png",
-        "jsonschema.net.9.4.0.nupkg.sha512",
-        "jsonschema.net.nuspec",
-        "lib/net8.0/JsonSchema.Net.dll",
-        "lib/net8.0/JsonSchema.Net.pdb",
-        "lib/net8.0/JsonSchema.Net.xml",
-        "lib/net9.0/JsonSchema.Net.dll",
-        "lib/net9.0/JsonSchema.Net.pdb",
-        "lib/net9.0/JsonSchema.Net.xml",
-        "lib/netstandard2.0/JsonSchema.Net.dll",
-        "lib/netstandard2.0/JsonSchema.Net.pdb",
-        "lib/netstandard2.0/JsonSchema.Net.xml"
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Bmp.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Bmp.xml",
+        "linqpad-samples/bmp.linq",
+        "sdcb.simdcodecs.bmp.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.bmp.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Color.Icc/2.1.0": {
+      "sha512": "lkPLsZb+V0/yAM/FT4YVSID1U7YDHvIhPU0Z30XoTrXoTMtoteokiTLbjhLkohro+RjYMMqYjcEKnON79r6dpA==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.color.icc/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Color.Icc.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Color.Icc.xml",
+        "sdcb.simdcodecs.color.icc.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.color.icc.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Gif/2.1.0": {
+      "sha512": "X3qqmPNLWSt9yZwedgne1tMMKPGTuXW7MoBC3pzQR15OI+R6D3aFtqsVWrQDucL9EEsosUhzUZIa2qBdHGokgw==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.gif/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Gif.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Gif.xml",
+        "linqpad-samples/decode.linq",
+        "linqpad-samples/encode.linq",
+        "sdcb.simdcodecs.gif.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.gif.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Ico/2.1.0": {
+      "sha512": "MZq3sEqDAi2K4kDMgOFVDhCGlyXo5i+FLac20/KX5JAOtVkgC3Sr5TwfXvemlzVduJ31wrndJjxh8UE7+uDYFQ==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.ico/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Ico.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Ico.xml",
+        "linqpad-samples/icons.linq",
+        "sdcb.simdcodecs.ico.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.ico.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Jbig2/2.1.0": {
+      "sha512": "shF/NK5cRxMYRpV0YsO0SXRUF0GouEDy3poqNryojtkIWCDlPpeV4c8hGU5FC4EmGFcVXt7vYuCEjoBFEGtNjw==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.jbig2/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Jbig2.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Jbig2.xml",
+        "sdcb.simdcodecs.jbig2.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.jbig2.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Jpeg/2.1.0": {
+      "sha512": "UH+sRtcSQpOvWBRpLtfp/+YjWoD9dPVWTPTZagCXbQcd2mPaJKH2g9xGhgRiy4ppOhMo+JaEtA2QnqP4fJcLrw==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.jpeg/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Jpeg.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Jpeg.xml",
+        "linqpad-samples/encode.linq",
+        "linqpad-samples/scaled-decode.linq",
+        "sdcb.simdcodecs.jpeg.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.jpeg.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Jpeg.GainMap/2.1.0": {
+      "sha512": "2P0cNXY9X0N7bDFB8zybrorH6uaUN2WQ7bC858XaRD7mXlaY5qSIEVHq/z6qZtVFtj7xKMtVOH4NK04d7v/DuA==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.jpeg.gainmap/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Jpeg.GainMap.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Jpeg.GainMap.xml",
+        "linqpad-samples/ultrahdr.linq",
+        "sdcb.simdcodecs.jpeg.gainmap.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.jpeg.gainmap.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Jpeg2000/2.1.0": {
+      "sha512": "OonSYNAulmWefjhbaSSP3o8QXQLEojY2DftxhiqjpatQGZ4Wojga9f9qGzLtEz23sFnf32tSXAJi4fqVkZmetg==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.jpeg2000/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Jpeg2000.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Jpeg2000.xml",
+        "sdcb.simdcodecs.jpeg2000.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.jpeg2000.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Png/2.1.0": {
+      "sha512": "6oBzap56CNhEIPYBTolpwHNGyL5MH4Q5TZSJEv4UA/B7zTZynfUJV14cj7efVzHYouMRe4+mw92ucU6pCeKnHg==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.png/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Png.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Png.xml",
+        "linqpad-samples/quantize.linq",
+        "linqpad-samples/read-write.linq",
+        "sdcb.simdcodecs.png.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.png.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Pnm/2.1.0": {
+      "sha512": "Wxc2WXEKxNV0F+XR+etpAnFB5mKmljBdzs2uSpUF4SCQ4NK2NyvfKv1ndXDMBUQaAzNTmjxkuBgpyTY/JdXRvQ==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.pnm/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Pnm.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Pnm.xml",
+        "linqpad-samples/netpbm.linq",
+        "sdcb.simdcodecs.pnm.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.pnm.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Qoi/2.1.0": {
+      "sha512": "wZ/jZo5/1LaiXSSpiGevFK/1bTUxIEg+fyyPTcVvApu4AGP7eFItabkORGljG64sMhYeQrWH5aHfaHNOQfDMWg==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.qoi/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Qoi.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Qoi.xml",
+        "linqpad-samples/qoi.linq",
+        "sdcb.simdcodecs.qoi.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.qoi.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Tiff/2.1.0": {
+      "sha512": "/XDx5R0TloGXhcDtrBUAql476EjjRKON2IV+Qz/xhqR6GddPGFIUZ7lbB24TofkoLc9wafpCAiPRnfp04kGLIA==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.tiff/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Tiff.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Tiff.xml",
+        "linqpad-samples/float-and-tiles.linq",
+        "linqpad-samples/multi-page.linq",
+        "linqpad-samples/write.linq",
+        "sdcb.simdcodecs.tiff.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.tiff.nuspec"
+      ]
+    },
+    "Sdcb.SimdCodecs.Webp/2.1.0": {
+      "sha512": "OZREo9eDLqpvNWchOEmKMaT9+NDY9KWlvkTmhU7Z9iwMD1K0gNhTbOOn76Bkfe0r7u38u1lTmuvXymi1WOWuTw==",
+      "type": "package",
+      "path": "sdcb.simdcodecs.webp/2.1.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "README.md",
+        "icon.png",
+        "lib/net10.0/Sdcb.SimdCodecs.Webp.dll",
+        "lib/net10.0/Sdcb.SimdCodecs.Webp.xml",
+        "linqpad-samples/animation.linq",
+        "linqpad-samples/decode.linq",
+        "sdcb.simdcodecs.webp.2.1.0.nupkg.sha512",
+        "sdcb.simdcodecs.webp.nuspec"
       ]
     },
     "Tmds.DBus.Protocol/0.95.2": {
@@ -911,8 +1215,8 @@
     "net10.0": [
       "Aprillz.MewUI >= 0.22.1",
       "Aprillz.MewUI.Svg >= 0.22.1",
-      "DiceBear.Core >= 11.1.0",
-      "DiceBear.Styles >= 11.1.0",
+      "Jdenticon-net >= 3.1.2",
+      "Sdcb.SimdCodecs >= 2.1.0",
       "Whispernet.App.Messaging >= 1.0.0",
       "Whispernet.Core >= 1.0.0",
       "Whispernet.Daemon.Client >= 1.0.0",
@@ -987,13 +1291,13 @@
             "target": "Package",
             "version": "[0.22.1, )"
           },
-          "DiceBear.Core": {
+          "Jdenticon-net": {
             "target": "Package",
-            "version": "[11.1.0, )"
+            "version": "[3.1.2, )"
           },
-          "DiceBear.Styles": {
+          "Sdcb.SimdCodecs": {
             "target": "Package",
-            "version": "[11.1.0, )"
+            "version": "[2.1.0, )"
           }
         },
         "imports": [

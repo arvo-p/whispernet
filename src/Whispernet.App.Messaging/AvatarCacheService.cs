@@ -55,6 +55,18 @@ public sealed class AvatarCacheService
         string avatarsDir = Path.Combine(cacheDirectory, "avatars");
         Directory.CreateDirectory(avatarsDir);
 
+        // Clean up legacy DiceBear group_*.svg files now that groups use initial badges or custom icons.
+        try
+        {
+            foreach (string staleSvg in Directory.EnumerateFiles(avatarsDir, "group_*.svg"))
+            {
+                File.Delete(staleSvg);
+            }
+        }
+        catch
+        {
+        }
+
         lock (_configLock)
         {
             _generator = generator;

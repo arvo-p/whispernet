@@ -15,9 +15,10 @@
 \usepackage{listings}
 \usepackage{hyperref}
 
+\graphicspath{{imgs/}{screenshots/}{Whispernet/Rapports/imgs/}{Whispernet/Rapports/screenshots/}{Whispernet/Rapports/}}
+
 \renewcommand{\contentsname}{Table des matières}
 
-% Palette sobre et professionnelle
 \definecolor{PrimaryBlue}{HTML}{1E3A5F}
 \definecolor{AccentTeal}{HTML}{0F766E}
 \definecolor{WarmAmber}{HTML}{B45309}
@@ -26,7 +27,6 @@
 \definecolor{CodeBg}{HTML}{F1F5F9}
 \definecolor{BorderGray}{HTML}{CBD5E1}
 
-% Style coloré des sections, sous-sections et sous-sous-sections
 \makeatletter
 \def\@seccntformat#1{%
   \ifnum\pdfstrcmp{#1}{section}=0
@@ -69,10 +69,9 @@
     linkcolor=PrimaryBlue,
     urlcolor=AccentTeal,
     pdftitle={Plan d'implémentation 1.0 — HyParView & Plumtree},
-    pdfauthor={Ingénierie Systèmes Distribués — Projet Whispernet}
+    pdfauthor={Whispernet}
 }
 
-% En-têtes et pieds de page
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small\color{PrimaryBlue}\textbf{Whispernet} — Plan d'implémentation 1.0}
@@ -80,7 +79,6 @@
 \fancyfoot[C]{\small\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 
-% Boîtes pédagogiques basées sur TikZ (100% standard)
 \newenvironment{pedagogie}[1]{%
     \par\vspace{4pt}\noindent
     \begin{tikzpicture}
@@ -103,7 +101,6 @@
     \end{tikzpicture}\par\vspace{4pt}
 }
 
-% Style du pseudo-code
 \lstdefinestyle{pseudocode}{
     backgroundcolor=\color{CodeBg},
     frame=single,
@@ -130,7 +127,6 @@
 
 \begin{document}
 
-% Page de couverture (cover.png pleine page)
 \begin{titlepage}
     \thispagestyle{empty}
     \begin{tikzpicture}[remember picture, overlay]
@@ -141,18 +137,16 @@
     \null
 \end{titlepage}
 
-\begin{pedagogie}{Objectif du document}
-    Ce document constitue le \textbf{Plan d'implémentation 1.0} de la couche de diffusion pair-à-pair de \textbf{Whispernet}. Il a pour but d'organiser et de structurer les différentes tâches à réaliser — qui seront assignées par la suite. \textbf{La lecture de la section Introduction est la seule que tous doivent lire (en plus de la section assignée)}. Les autres sections techniques s'adressent uniquement aux personnes concernées par les couches correspondantes.
-\end{pedagogie}
-
 \tableofcontents
 \newpage
 
 \section{Introduction}
 
-Bienvenue sur le projet \textbf{Whispernet} ! Whispernet est une application de messagerie de groupe pair-à-pair (P2P) décentralisée et multiplateforme, développée en \textbf{.NET 10} au-dessus de \textbf{N0.IrohNet} (bindings C\# pour la pile réseau QUIC \emph{Iroh}).
+L'objectif de ce document d'expliquer à tous les collaborateurs — qu'ils travaillent sur le réseau P2P, l'infrastructure serveur légère ou l'interface graphique — une vision commune et claire de l'architecture du dépôt afin de pouvoir développer en parallèle sans conflits ni duplication de code.
 
-L'objectif de ce document est d'offrir à tous les collaborateurs — qu'ils travaillent sur le réseau P2P, l'infrastructure serveur légère ou l'interface graphique — une vision commune et claire de l'architecture du dépôt afin de pouvoir développer en parallèle sans conflits ni duplication de code.
+\begin{center}
+    \includegraphics[width=0.88\linewidth]{image2.png}
+\end{center}
 
 \subsection{Structure du projet et organisation des couches}
 
@@ -194,27 +188,21 @@ La solution \texttt{Whispernet.slnx} est découpée en projets C\# distincts (\e
     ext/.style={mod, dashed, draw=WarmAmber, fill=WarmAmber!5, minimum width=5.2cm},
     arr/.style={-{Stealth[length=2.5mm]}, thick, PrimaryBlue}
 ]
-    % Couche Hôtes / UI
     \node[ui] (wpf) {\textbf{Client.Wpf + Tray}\\\scriptsize UI Windows \& NotifyIcon};
     \node[ui, right=0.5cm of wpf] (lin) {\textbf{Client.Linux (Gui/Cli)}\\\scriptsize UI MewUI \& TUI};
     \node[ui, right=0.5cm of lin, draw=PrimaryBlue, fill=PrimaryBlue!8] (meet) {\textbf{MeetingNode}\\\scriptsize CLI Raspberry Pi 24/24};
 
-    % Couche App
     \coordinate (midui) at ($(wpf.south)!0.5!(lin.south)$);
     \node[lib, minimum width=5.8cm, below=0.75cm of midui] (app) {\textbf{Whispernet.App.Messaging}\\\scriptsize Logique applicative, ECDSA/ECDH, DAG \& DM};
 
-    % Couche Démon & IPC
     \node[lib, below=0.75cm of app, xshift=-3.3cm, fill=AccentTeal!6] (dcli) {\textbf{Whispernet.Daemon.Client}\\\scriptsize D-Bus (Linux) / Named Pipe (Win)};
     \node[lib, below=0.75cm of app, xshift=3.3cm, fill=PrimaryBlue!6] (dcore) {\textbf{Daemon.Core + Hosts}\\\scriptsize \texttt{systemd} / Windows Service};
 
-    % Couche Transport
     \node[lib, below=0.75cm of dcore] (trans) {\textbf{Whispernet.Transport.Iroh}\\\scriptsize Endpoint Iroh QUIC unique \& Timers};
 
-    % Couche Core & NuGet (alignés sous dcli et trans)
     \node[lib, below=2.35cm of dcli, fill=PrimaryBlue!8] (core) {\textbf{Whispernet.Core}\\\scriptsize Protocole pur Sans-I/O + \texttt{IMeshTransport}};
     \node[ext, below=0.75cm of trans] (iroh) {\textbf{N0.IrohNet (NuGet)}\\\scriptsize Bibliothèque native Iroh (QUIC, Relais, NAT)};
 
-    % Flèches de dépendance (100% orthogonales, sans croisement)
     \draw[arr] (wpf.south) -- (app.north -| wpf.south);
     \draw[arr] (lin.south) -- (app.north -| lin.south);
     \draw[arr] ([xshift=-1.8cm]app.south) -- ([xshift=-1.8cm]app.south |- dcli.north);
@@ -228,7 +216,7 @@ La solution \texttt{Whispernet.slnx} est découpée en projets C\# distincts (\e
 \end{tikzpicture}
 \end{center}
 
-\begin{pedagogie}{Travailler en parallèle sans se marcher sur les pieds}
+\begin{pedagogie}{Travail en parallèle sans se marcher sur les pieds}
 Grâce à cette séparation :
 \begin{itemize}
     \item Les développeurs \textbf{UI Windows (WPF)} et \textbf{UI Linux} travaillent chacun dans leur projet (\texttt{Client.Wpf} / \texttt{Client.Linux}) en consommant simplement \texttt{Whispernet.App.Messaging}, sans jamais toucher au code réseau.
@@ -238,6 +226,10 @@ Grâce à cette séparation :
 \end{pedagogie}
 
 \subsection{Gestion GitHub : travailler ensemble sans se bloquer}
+
+\begin{center}
+    \includegraphics[width=0.85\linewidth]{image6.png}
+\end{center}
 
 Lorsqu'une équipe développe en parallèle sur le même dépôt, le principal risque est de modifier les mêmes fichiers au même moment (ce qui crée des conflits difficiles à résoudre) ou de casser le code qui compile déjà sur \texttt{main}. Grâce au découpage en couches de \texttt{Whispernet.slnx}, ce risque est déjà très faible — à condition de respecter quelques réflexes simples sur GitHub.
 
@@ -271,10 +263,8 @@ Chaque rôle correspond à un projet C\# précis, ce qui évite que deux personn
 \end{itemize}
 Tant que chacun reste dans son périmètre, Git saura fusionner vos branches automatiquement sans conflit.
 
-\subsubsection*{3. S'accorder d'abord sur les « contrats » (interfaces publiques)}
+\subsubsection*{3. S'accorder sur les « contrats » (interfaces publiques)}
 Pour que l'interface graphique et la couche réseau puissent avancer en même temps sans s'attendre l'une l'autre, il faut figer très tôt les \textbf{contrats} entre les couches — c'est-à-dire les interfaces C\# et les types échangés dans \texttt{Whispernet.Core} et \texttt{Whispernet.App.Messaging} (par exemple \texttt{SendMessage()}, \texttt{OnMessageReceived}, \texttt{OutAction}).
-
-Une fois ces signatures validées et mergées sur \texttt{main}, l'équipe WPF ou Linux peut construire toute son interface (en simulant des messages factices pour tester l'affichage) pendant que l'équipe P2P implémente HyParView et Plumtree en parallèle.
 
 \subsubsection*{4. Mettre sa branche à jour régulièrement (\texttt{git pull --rebase})}
 Plus une branche reste isolée longtemps, plus elle s'éloigne du travail des autres. Prenez l'habitude de récupérer les dernières nouveautés de \texttt{main} avant chaque session de travail et avant d'ouvrir une PR :
@@ -314,66 +304,41 @@ git push -u origin <votre-branche>
 
 \newpage
 
-\section{Fonctionnalités peer-to-peer}
+\section{Couche pair-à-pair}
 
-% ============================================================================
-% SECTION 1.1 : HYPARVIEW
-% ============================================================================
-\subsection{HyParView : Gestion de la topologie et du carnet d'adresses}
+\subsection{HyParView : topologie et carnet de pairs}
 
-Imaginez que vous organisez un grand jeu de piste dans une ville avec 10\,000 participants. Il n'y a pas de chef central, pas de haut-parleur géant, et chacun ne dispose que d'un talkie-walkie à portée limitée. À tout moment, des participants peuvent arriver et d'autres peuvent partir sans prévenir. Comment faire en sorte que personne ne se retrouve jamais isolé, sans obliger tout le monde à appeler 10\,000 personnes ?
-
-C'est le rôle exact de \textbf{HyParView} : \emph{savoir à qui parler} et maintenir un maillage sain, connecté et résistant aux pannes.
-
-\subsubsection{Explication vulgarisée et analogies (Zéro jargon)}
-
-Dans une foule de 10\,000 personnes, personne ne peut serrer la main à tout le monde en même temps. Chacun maintient donc deux listes très différentes, comme dans la vie courante :
-
-\begin{enumerate}
-    \item \textbf{La Vue Active (les amis proches au bout du fil)} : c'est un tout petit cercle de personnes (par exemple 4 à 6 personnes) avec lesquelles vous gardez une ligne téléphonique ouverte en permanence. Vous savez à la seconde près si l'une d'elles raccroche ou tombe en panne. C'est à travers ces quelques personnes que vous parlez au reste du monde.
-    \item \textbf{La Vue Passive (le répertoire de secours)} : c'est une liste plus grande (par exemple 20 à 30 noms) de personnes que vous avez croisées ou dont on vous a parlé, mais que vous n'appelez pas pour l'instant. Si l'un de vos amis proches (Vue Active) disparaît brutalement, vous piochez immédiatement un remplaçant dans ce répertoire de secours pour ne jamais rester isolé.
-\end{enumerate}
-
-\begin{pedagogie}{Le mécanisme de \emph{Shuffle} : échanger des cartes de visite}
-Si vous ne mettez jamais votre répertoire à jour, il finira par contenir des numéros périmés de personnes rentrées chez elles. Pour éviter cela, chaque participant fait régulièrement un \textbf{Shuffle} (un brassage) : il prend quelques noms dans son carnet, les met dans une enveloppe, et l'envoie à travers la foule. Le destinataire ouvre l'enveloppe, ajoute ces nouveaux contacts dans son propre répertoire, et renvoie en échange quelques noms tirés du sien. Résultat : même sans serveur central, tout le monde garde un répertoire frais, varié et représentatif du groupe actuel.
+\begin{pedagogie}{HyParView en termes de vie de groupe}
+HyParView fonctionne comme un carnet à deux cercles sans annuaire central : chaque appareil garde quelques contacts en ligne directe et un répertoire de secours pour remplacer une coupure sans contacter tout le monde.
 \end{pedagogie}
 
-\subsubsection{Fonctionnement concret pas-à-pas (Scénario A, B, C, D, E, F)}
+\textbf{HyParView} gère le maillage sans serveur via deux listes par nœud :
+\begin{itemize}
+    \item \textbf{\texttt{ActiveView}} : 4 à 6 connexions en cours, avec détection de coupure sans délai.
+    \item \textbf{\texttt{PassiveView}} : 20 à 30 adresses de secours pour remplacer une perte de connexion.
+\end{itemize}
 
-Considérons un réseau composé initialement de 5 nœuds : \textbf{A, B, C, D, E}, avec une capacité maximale de Vue Active fixée à 3 voisins par nœud pour simplifier la lecture.
-\textbf{État initial} : A connaît \{B, C, D\} dans sa Vue Active ; B connaît \{A, C, E\} ; C connaît \{A, B, D\} ; D connaît \{A, C, E\} ; E connaît \{B, D\}.
+\begin{center}
+    \includegraphics[width=0.88\linewidth]{image7.png}
+\end{center}
 
-\subsubsection*{Scénario 1 : Arrivée d'un nouveau nœud F (\texttt{JOIN})}
-Le nouveau nœud \textbf{F} démarre et ne connaît qu'un seul point d'entrée (nœud de contact) : \textbf{A}.
+\begin{pedagogie}{Mécanisme \emph{Shuffle}}
+Selon un cycle de timer, un nœud envoie un échantillon de son carnet dans le réseau. Le destinataire met à jour sa \texttt{PassiveView} et renvoie un échantillon en retour.
+\end{pedagogie}
+
+\subsubsection{Scénarios}
+
 \begin{enumerate}
-    \item \textbf{F} envoie un message \texttt{JOIN} à \textbf{A}.
-    \item \textbf{A} accepte \textbf{F} dans sa Vue Active. Comme sa Vue Active était pleine (\{B, C, D\}), A libère une place : il choisit un voisin au hasard (disons \textbf{D}), ferme la connexion active avec D via \texttt{DISCONNECT} et déplace D dans sa \emph{Vue Passive} (D fait de même pour A).
-    \item \textbf{A} crée ensuite un message \texttt{FORWARD\_JOIN(F, ttl = ARWL)} (avec un nombre de sauts max \texttt{ARWL}, par ex. 4) et l'envoie à tous ses autres voisins actifs (\textbf{B} et \textbf{C}).
-    \item \textbf{B} et \textbf{C} reçoivent \texttt{FORWARD\_JOIN(F)}, décrémentent le \texttt{ttl} et le relaient aléatoirement vers \textbf{E} et \textbf{D}.
-    \item Quand le \texttt{ttl} atteint une valeur intermédiaire (\texttt{PRWL}, ex. 2 sauts), le nœud qui le reçoit (disons \textbf{E}) ajoute \textbf{F} dans sa \emph{Vue Passive} pour diversifier les répertoires.
-    \item Lorsque le \texttt{ttl} atteint \textbf{0} (chez \textbf{D} et \textbf{E} selon les chemins), ces nœuds établissent une connexion active directe avec \textbf{F} via \texttt{NEIGHBOR(high\_priority = true)}.
-\end{enumerate}
-\textbf{Résultat} : \textbf{F} est intégré au maillage avec plusieurs voisins actifs répartis dans le réseau (\textbf{A}, \textbf{D}, \textbf{E}).
-
-\subsubsection*{Scénario 2 : Panne brutale du nœud B et remplacement}
-Supposons que \textbf{B} tombe brutalement en panne (coupure réseau ou crash) :
-\begin{enumerate}
-    \item La couche transport signale à \textbf{A} et à \textbf{E} que la connexion vers \textbf{B} est perdue (\texttt{on\_connection\_lost(B)}).
-    \item \textbf{E} retire immédiatement \textbf{B} de sa Vue Active.
-    \item Pour combler le trou dans sa Vue Active, \textbf{E} pioche un candidat aléatoire dans sa \emph{Vue Passive} (disons \textbf{C}) et lui envoie \texttt{NEIGHBOR(high\_priority = true)} (priorité haute si sa Vue Active est vide, normale sinon).
-    \item \textbf{C} accepte et ajoute \textbf{E} à sa Vue Active (et réciproquement). HyParView a restauré la connectivité du maillage.
+    \item \textbf{Arrivée (\texttt{JOIN})} : un nœud \textbf{F} contacte \textbf{A}. \textbf{A} ajoute \textbf{F} dans \texttt{ActiveView}, déconnecte un voisin \textbf{D} vers \texttt{PassiveView}, puis diffuse \texttt{FORWARD\_JOIN(F, ttl = ARWL)}. À \texttt{ttl = PRWL}, le nœud ajoute \textbf{F} en \texttt{PassiveView}. À \texttt{ttl = 0}, le nœud ouvre une connexion vers \textbf{F} via \texttt{NEIGHBOR}.
+    \item \textbf{Panne} : lors de \texttt{on\_connection\_lost(B)}, \textbf{E} retire \textbf{B} de \texttt{ActiveView}, tire \textbf{C} depuis \texttt{PassiveView} et envoie \texttt{NEIGHBOR}.
 \end{enumerate}
 
-\subsubsection{Architecture d'implémentation Sans-I/O (HyParView)}
-
-\subsubsection*{Structures de données et messages réseau}
-
-\begin{lstlisting}[caption={État en mémoire et messages réseau propres à HyParView}]
+\begin{lstlisting}[caption={Structures HyParView}]
 struct HyParViewState {
     self_id: NodeId,
-    active_view: Set<NodeId>,          // Capacité max k_active (ex: 5)
-    passive_view: Set<NodeId>,         // Capacité max k_passive (ex: 30)
-    pending_neighbors: Set<NodeId>,    // Connexions en cours d'établissement
+    active_view: Set<NodeId>,
+    passive_view: Set<NodeId>,
+    pending_neighbors: Set<NodeId>,
 }
 
 enum HyParViewMessage {
@@ -387,170 +352,40 @@ enum HyParViewMessage {
 }
 \end{lstlisting}
 
-\subsubsection*{Pseudo-code des fonctions principales (\texttt{on\_connection\_lost}, \texttt{shuffle})}
-
-\begin{lstlisting}[caption={Gestion de perte de connexion et brassage périodique dans HyParView}]
-fn on_connection_lost(state: &mut NodeState, dead_peer: NodeId) {
-    if state.hyparview.active_view.remove(dead_peer) {
-        // Notifier la couche supérieure (Plumtree)
-        on_neighbor_down(state, dead_peer);
-
-        // Remplacer le pair perdu depuis la Vue Passive
-        let high_prio = state.hyparview.active_view.is_empty();
-        if let Some(candidate) = pop_random(&mut state.hyparview.passive_view) {
-            state.hyparview.pending_neighbors.insert(candidate);
-            emit(OutAction::Connect(candidate));
-            emit(OutAction::Send(candidate, NetworkMessage::HyParView(
-                HyParViewMessage::Neighbor {
-                    sender: state.hyparview.self_id,
-                    high_priority: high_prio,
-                }
-            )));
-        }
-    }
-}
-
-fn shuffle(state: &mut NodeState) {
-    if state.hyparview.active_view.is_empty() {
-        return;
-    }
-    let target = pick_random(&state.hyparview.active_view);
-    let mut sample = Vec::new();
-    sample.push(state.hyparview.self_id);
-    sample.extend(pick_random_subset(&state.hyparview.active_view, K_ACTIVE_SAMPLE));
-    sample.extend(pick_random_subset(&state.hyparview.passive_view, K_PASSIVE_SAMPLE));
-
-    emit(OutAction::Send(target, NetworkMessage::HyParView(
-        HyParViewMessage::Shuffle {
-            origin: state.hyparview.self_id,
-            sample,
-            ttl: SHUFFLE_ARWL,
-        }
-    )));
-}
-\end{lstlisting}
-
 \newpage
 
-% ============================================================================
-% SECTION 2 : PLUMTREE
-% ============================================================================
-\subsection{Plumtree : Diffusion épidémique en arbre et auto-réparation}
+\subsection{Plumtree : arbre de diffusion}
 
-Maintenant que HyParView garantit à chaque nœud un petit cercle de 4 à 6 amis proches fiables, comment diffuser une nouvelle à travers les 10\,000 participants sans que tout le monde la reçoive en quadruple ? C'est le rôle exact de \textbf{Plumtree} (\emph{Push-Lazy-Push Multicast Tree}).
+\begin{pedagogie}{Plumtree en termes de diffusion}
+Plumtree organise les envois comme un arbre de relais : un appareil envoie le texte du message à quelques voisins et seulement un numéro de suivi aux autres, afin d'éviter les doublons tout en gardant un chemin de secours lors d'une panne.
+\end{pedagogie}
 
-\subsubsection{Explication vulgarisée et analogies (Zéro jargon)}
-
-Si vous envoyez chaque nouvelle à tous vos 5 amis, qui l'envoient chacun à leurs 5 amis, les chemins forment des boucles : les mêmes messages tournent en rond et gaspillent la bande passante. \textbf{Plumtree} résout ce problème en classant vos amis proches (ceux de votre Vue Active) en deux catégories :
-
+\textbf{Plumtree} (\emph{Push-Lazy-Push Multicast Tree}) évite les doublons en divisant \texttt{ActiveView} en deux ensembles :
 \begin{itemize}
-    \item \textbf{Les pairs \emph{Eager} (les destinataires directs)} : ce sont les amis à qui vous envoyez le message \textbf{en entier} dès que vous le recevez. Ils forment les branches d'un arbre de diffusion rapide : chaque personne ne reçoit théoriquement le message qu'une seule fois, par le chemin le plus court.
-    \item \textbf{Les pairs \emph{Lazy} (le filet de sécurité)} : ce sont vos autres amis proches. Au lieu de leur envoyer tout le message (ce qui ferait doublon), vous leur envoyez juste un petit SMS discret : \emph{« Hé, au fait, j'ai reçu l'info n°42 »}. Cela ne coûte presque rien, mais ça leur permet de vérifier qu'ils ne l'ont pas ratée.
+    \item \textbf{\texttt{eager\_peers}} : reçoivent le corps du message (\texttt{GOSSIP}).
+    \item \textbf{\texttt{lazy\_peers}} : reçoivent un identifiant (\texttt{IHAVE}).
 \end{itemize}
-
-Comment ce tri se fait-il automatiquement ? Grâce à deux réflexes simples :
-\begin{itemize}
-    \item \textbf{\emph{Prune} (élaguer une branche en trop)} : si vous recevez le message n°42 en entier de la part de Bob, alors qu'Alice vous l'a déjà envoyé une fraction de seconde plus tôt, vous dites gentiment à Bob : \emph{« Merci Bob, mais je l'ai déjà eu par ailleurs. À partir de maintenant, ne m'envoie plus les messages complets, préviens-moi juste par petit SMS (passe en mode Lazy). »} Le réseau coupe ainsi automatiquement les chemins redondants.
-    \item \textbf{\emph{Graft} (greffer une branche de secours)} : si votre ami Alice tombe en panne, vous ne recevez plus le message n°43. Mais Bob (qui était en mode \emph{Lazy}) vous envoie son petit SMS : \emph{« J'ai l'info n°43 »}. Vous attendez un tout petit instant au cas où l'info arriverait par un autre chemin. Si rien ne vient, vous répondez à Bob : \emph{« J'ai raté le n°43 ! Envoie-le-moi tout de suite, et désormais envoie-moi tous les messages en entier (passe en mode Eager). »} L'arbre vient de se réparer tout seul.
-\end{itemize}
-
-\subsubsection{Fonctionnement concret pas-à-pas (Scénario A, B, C, D, E)}
-
-\subsubsection*{Scénario 1 : Envoi d'un message normal et élagage d'un doublon (\texttt{PRUNE})}
-Supposons que l'arbre démarre (tous les liens actifs sont initialement \emph{Eager}). \textbf{A} publie le message \texttt{M1} (\emph{« Réunion à 14h »}).
 
 \begin{center}
-\begin{tikzpicture}[
-    node distance=1.6cm,
-    peer/.style={circle, draw=PrimaryBlue, thick, fill=SoftBg, minimum size=8mm, font=\bfseries},
-    eager/.style={-{Stealth[length=2.5mm]}, thick, AccentTeal},
-    prune/.style={-{Stealth[length=2.5mm]}, thick, dashed, AlertRed}
-]
-    \node[peer] (A) {A};
-    \node[peer, right=2cm of A, yshift=1cm] (B) {B};
-    \node[peer, right=2cm of A, yshift=-1cm] (C) {C};
-    \node[peer, right=2.2cm of B] (E) {E};
-    \node[peer, right=2.2cm of C] (D) {D};
-
-    \draw[eager] (A) -- node[above, sloped, font=\scriptsize] {\texttt{GOSSIP(M1)}} (B);
-    \draw[eager] (A) -- node[below, sloped, font=\scriptsize] {\texttt{GOSSIP(M1)}} (C);
-    \draw[eager] (B) -- node[above, font=\scriptsize] {\texttt{GOSSIP(M1)}} (E);
-    \draw[eager] (C) -- node[below, font=\scriptsize] {\texttt{GOSSIP(M1)}} (D);
-    \draw[eager, bend left=15] (B) to node[right, font=\scriptsize] {\texttt{GOSSIP(M1)}} (C);
-    \draw[prune, bend left=15] (C) to node[left, font=\scriptsize, color=AlertRed] {\texttt{PRUNE}} (B);
-\end{tikzpicture}
+    \includegraphics[width=0.88\linewidth]{image8.png}
 \end{center}
 
 \begin{enumerate}
-    \item \textbf{A} enregistre \texttt{M1} dans son historique des messages vus, puis envoie \texttt{GOSSIP(M1, round=0)} à ses pairs \emph{Eager} (\textbf{B} et \textbf{C}).
-    \item \textbf{B} reçoit \texttt{GOSSIP(M1)} de A pour la première fois : il le livre à l'application, l'enregistre, et le relaie à ses pairs \emph{Eager} (\textbf{C} et \textbf{E}) avec \texttt{round=1}.
-    \item Entre-temps, \textbf{C} avait \emph{déjà} reçu \texttt{M1} directement de A (en 1 seul saut). Quand \textbf{C} reçoit le doublon \texttt{GOSSIP(M1)} envoyé par B :
-    \begin{itemize}
-        \item \textbf{C} ignore le contenu (déjà livré).
-        \item \textbf{C} déplace \textbf{B} de son ensemble \emph{Eager} vers son ensemble \emph{Lazy}.
-        \item \textbf{C} envoie un message \texttt{PRUNE} à \textbf{B}.
-    \end{itemize}
-    \item Quand \textbf{B} reçoit \texttt{PRUNE} de C, \textbf{B} déplace également \textbf{C} de son ensemble \emph{Eager} vers son ensemble \emph{Lazy}.
+    \item \textbf{Élagage (\texttt{PRUNE})} : à la réception d'un doublon de \texttt{GOSSIP} depuis \textbf{B}, \textbf{C} passe \textbf{B} en \texttt{lazy\_peers} et renvoie \texttt{PRUNE}.
+    \item \textbf{Réparation (\texttt{GRAFT})} : si un \texttt{IHAVE(M2)} signale un message hors cache après expiration de \texttt{IHaveTimer}, le nœud passe l'émetteur en \texttt{eager\_peers} et envoie \texttt{GRAFT(M2)}.
 \end{enumerate}
-\textbf{Résultat} : Le lien B $\leftrightarrow$ C est élagué pour les gros messages. Au prochain message \texttt{M2}, B n'enverra plus le corps de \texttt{M2} à C, mais seulement un court identifiant \texttt{IHAVE(id=M2)}.
 
-\subsubsection*{Scénario 2 : Réparation de l'arbre après la panne de B (\texttt{IHAVE} et \texttt{GRAFT})}
-Reprenons la suite de la panne de \textbf{B} vue dans HyParView : \textbf{A} vient de publier \texttt{M2}, mais \textbf{B} tombe en panne avant de le relayer à \textbf{E}.
-\begin{enumerate}
-    \item \textbf{D} a bien reçu \texttt{M2} via le chemin A $\rightarrow$ C $\rightarrow$ D. Or \textbf{D} a \textbf{E} dans son ensemble \emph{Lazy} (lien élagué précédemment).
-    \item À la fin de son timer périodique \emph{Lazy}, \textbf{D} envoie un résumé \texttt{IHAVE(id=M2, round=2)} à \textbf{E}.
-    \item \textbf{E} reçoit \texttt{IHAVE(M2)} et consulte son historique : \emph{« Je n'ai jamais vu M2 ! »}.
-    \item \textbf{E} enregistre cette annonce et démarre un court timer de grâce (\texttt{IHaveTimer}, ex. 100 ms) au cas où \texttt{M2} serait déjà en route par une autre branche.
-    \item Le timer expire sans que \texttt{M2} soit arrivé : \textbf{E} déclenche la réparation :
-    \begin{itemize}
-        \item \textbf{E} déplace \textbf{D} de \emph{Lazy} vers \emph{Eager}.
-        \item \textbf{E} envoie \texttt{GRAFT(id=M2)} à \textbf{D}.
-    \end{itemize}
-    \item \textbf{D} reçoit \texttt{GRAFT(M2)} : il déplace \textbf{E} de \emph{Lazy} vers \emph{Eager}, retrouve \texttt{M2} dans son cache local de messages récents, et le renvoie immédiatement à \textbf{E} via \texttt{GOSSIP(M2)}.
-\end{enumerate}
-\textbf{Résultat} : \textbf{E} reçoit le message manquant \texttt{M2} et le lien D $\rightarrow$ E devient une branche \emph{Eager} permanente pour tous les messages suivants.
-
-\subsubsection{Architecture d'implémentation Sans-I/O (Plumtree)}
-
-\subsubsection*{Structures de données et messages réseau}
-
-\begin{lstlisting}[caption={État en mémoire et messages réseau propres à Plumtree}]
-struct PlumtreeState {
-    eager_peers: Set<NodeId>,          // Sous-ensemble de active_view
-    lazy_peers: Set<NodeId>,           // Complément dans active_view
-    received_msgs: Map<MsgId, Payload>,// Historique borné (LRU / TTL) pour dédup et GRAFT
-    missing_ihaves: Map<MsgId, Queue<(NodeId, Round)>>, // Annonces en attente de timer
-    lazy_queue: Vec<(NodeId, MsgId, Round)>,            // IHAVE en attente d'envoi groupé
-}
-
-enum PlumtreeMessage {
-    Gossip { msg_id: MsgId, round: u32, payload: Bytes },
-    Prune,
-    IHave { entries: Vec<(MsgId, u32)> }, // (msg_id, round)
-    Graft { msg_id: MsgId, round: u32 },
-}
-\end{lstlisting}
-
-\subsubsection*{Pseudo-code des fonctions principales (\texttt{on\_receive\_gossip}, \texttt{on\_receive\_ihave})}
-
-\begin{lstlisting}[caption={Traitement de réception d'un Gossip et d'un IHave dans Plumtree}]
+\begin{lstlisting}[caption={Traitement Plumtree}]
 fn on_receive_gossip(state: &mut NodeState, from: NodeId, msg_id: MsgId, round: u32, payload: Bytes) {
     if !state.plumtree.received_msgs.contains_key(msg_id) {
-        // Premier contact avec ce message : livraison et diffusion
         state.plumtree.received_msgs.insert(msg_id, payload.clone());
         emit(OutAction::DeliverToApp(msg_id, payload.clone()));
-
-        // Annuler une éventuelle réparation en cours pour ce message
         if state.plumtree.missing_ihaves.remove(msg_id).is_some() {
             emit(OutAction::CancelTimer(TimerKind::IHaveTimer(msg_id)));
         }
-
-        // Si le message vient d'un pair Lazy, on le promeut en Eager
         if state.plumtree.lazy_peers.remove(from) {
             state.plumtree.eager_peers.insert(from);
         }
-
-        // Diffusion Eager + mise en file Lazy
         for peer in state.plumtree.eager_peers {
             if peer != from {
                 emit(OutAction::Send(peer, NetworkMessage::Plumtree(
@@ -564,545 +399,253 @@ fn on_receive_gossip(state: &mut NodeState, from: NodeId, msg_id: MsgId, round: 
             }
         }
     } else {
-        // Doublon : on élague la branche redondante
         if state.plumtree.eager_peers.remove(from) {
             state.plumtree.lazy_peers.insert(from);
         }
         emit(OutAction::Send(from, NetworkMessage::Plumtree(PlumtreeMessage::Prune)));
     }
 }
-
-fn on_receive_ihave(state: &mut NodeState, from: NodeId, entries: Vec<(MsgId, u32)>) {
-    for (msg_id, round) in entries {
-        if state.plumtree.received_msgs.contains_key(msg_id) {
-            continue;
-        }
-        let first_annonce = !state.plumtree.missing_ihaves.contains_key(msg_id);
-        state.plumtree.missing_ihaves.entry(msg_id).or_default().push_back((from, round));
-        if first_annonce {
-            emit(OutAction::StartTimer(TimerKind::IHaveTimer(msg_id), IHAVE_TIMEOUT));
-        }
-    }
-}
 \end{lstlisting}
-
-\begin{pedagogie}{Complément sur \texttt{on\_ihave\_timeout(msg\_id)}}
-Lorsque \texttt{IHaveTimer(msg\_id)} expire et que \texttt{msg\_id} n'est toujours pas dans \texttt{received\_msgs}, la machine à états retire le premier couple \texttt{(peer, round)} de \texttt{missing\_ihaves[msg\_id]}, promeut \texttt{peer} en \texttt{eager\_peers}, émet \texttt{Send(peer, Graft \{ msg\_id, round \})}, et relance le timer au cas où \texttt{peer} ne répondrait pas (permettant ainsi d'essayer le prochain pair de la file).
-\end{pedagogie}
 
 \newpage
 
-% ============================================================================
-% SECTION 3 : SYNERGIE ET COUPLAGE SANS-I/O
-% ============================================================================
-\subsection{Synergie et couplage complet (HyParView + Plumtree)}
+\subsection{Couplage Sans-I/O}
 
-\subsubsection{Pourquoi forment-ils un duo complémentaire ?}
+\begin{pedagogie}{Patron Sans-I/O}
+Le modèle Sans-I/O sépare le cerveau du protocole (règles en mémoire) de la plomberie réseau (câbles, horloges du système). Ce découpage permet de tester l'ensemble des règles en mémoire sans connexion Internet.
+\end{pedagogie}
 
-\begin{center}
-\begin{tikzpicture}[
-    node distance=1.4cm,
-    box/.style={draw=PrimaryBlue, thick, rounded corners=4pt, fill=SoftBg, text width=5.4cm, align=center, inner sep=8pt}
-]
-    \node[box] (hypar) {\textbf{\color{PrimaryBlue}HyParView (Le Réseau)}\\[4pt]\small Construit un maillage sain, connecté et résistant aux pannes via la \emph{Vue Active} et la \emph{Vue Passive}.};
-    \node[box, right=1.8cm of hypar] (plum) {\textbf{\color{AccentTeal}Plumtree (La Diffusion)}\\[4pt]\small Sculpté \emph{par-dessus} la Vue Active de HyParView : transforme le maillage en arbre rapide (\emph{Eager}) avec filet de sécurité (\emph{Lazy}).};
-    \draw[-{Stealth[length=3mm]}, thick, PrimaryBlue] (hypar.east) -- node[above, font=\scriptsize\bfseries] {Fournit les voisins} node[below, font=\scriptsize] {Signale les pannes} (plum.west);
-\end{tikzpicture}
-\end{center}
-
-HyParView sans Plumtree permet de rester connecté, mais chaque diffusion sature le réseau de doublons. Plumtree sans HyParView ne sait pas qui contacter au départ ni comment trouver de nouveaux voisins quand plusieurs amis disparaissent. Ensemble :
-\begin{enumerate}
-    \item \textbf{HyParView} s'occupe de la \emph{santé des connexions} : il garantit que chaque nœud garde quelques voisins fiables et remplace les morts instantanément.
-    \item \textbf{Plumtree} s'occupe de \emph{l'efficacité de la parole} : il réutilise exactement ces voisins pour bâtir un arbre sans doublon, tout en utilisant les liens élagués (\emph{Lazy}) comme bouée de sauvetage en cas de panne.
-\end{enumerate}
-
-\subsubsection{Architecture globale Sans-I/O et couplage}
-
-L'approche \textbf{Sans-I/O} (\emph{State Machine Pattern}) sépare strictement la logique pure du réseau (QUIC/Iroh, sockets, timers OS) : la machine à états reçoit des événements et retourne une liste d'actions (\texttt{OutAction}) à exécuter.
-
-\begin{lstlisting}[caption={État global unifié, messages et actions de sortie Sans-I/O}]
-struct NodeState {
-    hyparview: HyParViewState,
-    plumtree: PlumtreeState,
-}
-
-enum NetworkMessage {
-    HyParView(HyParViewMessage),
-    Plumtree(PlumtreeMessage),
-}
-
-enum OutAction {
-    Connect(NodeId),
-    CloseConnection(NodeId),
-    Send(NodeId, NetworkMessage),
-    DeliverToApp(MsgId, Bytes),
-    StartTimer(TimerKind, Duration),
-    CancelTimer(TimerKind),
-}
-\end{lstlisting}
-
-\begin{attention}{Invariant critique de cohérence}
-À tout moment, l'union des ensembles Plumtree doit correspondre exactement à la Vue Active de HyParView :
+\begin{attention}{Invariant de partition}
 \[
 \texttt{eager\_peers} \cup \texttt{lazy\_peers} = \texttt{active\_view}
 \qquad \text{et} \qquad
 \texttt{eager\_peers} \cap \texttt{lazy\_peers} = \emptyset
 \]
-Toute mutation de \texttt{active\_view} (ajout ou suppression) doit immédiatement déclencher \texttt{on\_neighbor\_up(peer)} (ajout à \texttt{eager\_peers}) ou \texttt{on\_neighbor\_down(peer)} (retrait de \texttt{eager\_peers} et \texttt{lazy\_peers}).
 \end{attention}
-
-\subsubsection{Timers et événements déclencheurs indispensables}
 
 \begin{table}[h!]
 \centering
 \small
 \begin{tabular}{@{}lllp{5.8cm}@{}}
 \toprule
-\textbf{Timer / Événement} & \textbf{Protocole} & \textbf{Fréquence / Délai} & \textbf{Rôle exact} \\
+\textbf{Timer / Événement} & \textbf{Protocole} & \textbf{Période} & \textbf{Action} \\
 \midrule
-\texttt{ShuffleTimer} & HyParView & Périodique (ex. 10--30 s) & Envoie un \texttt{Shuffle} pour rafraîchir \texttt{passive\_view}. \\
-\texttt{LazyPushTimer} & Plumtree & Périodique (ex. 50--100 ms) & Regroupe et envoie les \texttt{IHAVE} de \texttt{lazy\_queue}. \\
-\texttt{IHaveTimer(msg\_id)} & Plumtree & Ponctuel (ex. 100--300 ms) & Attend avant d'envoyer \texttt{GRAFT} si le message tarde. \\
-\texttt{NeighborUp(peer)} & Couplage & Sur ajout à \texttt{active\_view} & Ajoute \texttt{peer} dans \texttt{eager\_peers}. \\
-\texttt{NeighborDown(peer)} & Couplage & Sur perte de connexion & Retire \texttt{peer} de \texttt{eager\_peers} et \texttt{lazy\_peers}. \\
+\texttt{ShuffleTimer} & HyParView & 10--30 s & Envoi de \texttt{Shuffle}. \\
+\texttt{LazyPushTimer} & Plumtree & 50--100 ms & Envoi groupé de \texttt{lazy\_queue}. \\
+\texttt{IHaveTimer(msg\_id)} & Plumtree & 100--300 ms & Déclenchement de \texttt{GRAFT}. \\
+\texttt{NeighborUp(peer)} & Couplage & Ajout & Ajout dans \texttt{eager\_peers}. \\
+\texttt{NeighborDown(peer)} & Couplage & Perte & Retrait de \texttt{eager\_peers} et \texttt{lazy\_peers}. \\
 \bottomrule
 \end{tabular}
-\caption{Timers et événements internes nécessaires à l'orchestration Sans-I/O}
+\caption{Timers et événements Sans-I/O}
 \end{table}
 
-\subsection{Messagerie directe 1-on-1, bascule PRoPHET DTN et relais aveugle}
+\subsection{Messagerie 1-à-1 et relais PRoPHET DTN}
 
-La messagerie privée 1-on-1 (\texttt{DirectMessagingService}) repose sur un chiffrement de bout en bout par accord de clé \textbf{ECDH P-256 + HKDF-SHA256} (\texttt{pair\_secret}) et exige un accusé de réception signé (\texttt{DirectMessageAck}) pour chaque message identifié par un \texttt{MessageUuid} unique :
+\begin{pedagogie}{QUIC, ECDH, AES-GCM et PRoPHET DTN}
+\textbf{QUIC} transporte les données directement entre deux appareils. \textbf{ECDH + AES-GCM} forme un cadenas par secret entre deux personnes. Si le destinataire se déconnecte, \textbf{PRoPHET DTN} confie le colis (sous étiquette \texttt{BlindTag} sans nom ni texte) à 3 connaissances de passage selon leurs heures d'activité.
+\end{pedagogie}
+
+\begin{center}
+    \includegraphics[width=0.88\linewidth]{image9.png}
+\end{center}
 
 \begin{enumerate}
-    \item \textbf{Transport direct QUIC (stream \texttt{0x03})} : lorsque le destinataire est joignable via Iroh (\texttt{endpoint\_connect} avec \emph{hole-punching} natif en arrière-plan), l'enveloppe chiffrée et signée (\texttt{DirectMessageEnvelope}) ainsi que les indicateurs de frappe éphémères (\texttt{TypingIndicatorPacket}) circulent directement sur QUIC. Dès réception et vérification, le destinataire renvoie un \texttt{DirectMessageAck} signé qui fait passer l'état du message à \emph{Delivered}.
-    \item \textbf{Bascule automatique après 10\,s vers PRoPHET DTN} : si aucun \texttt{ACK} n'est reçu dans les \textbf{10 secondes} (ou si l'envoi direct échoue immédiatement), le client encapsule \emph{exactement le même \texttt{MessageUuid}} dans un bundle DTN chiffré (\texttt{DtnBundle}), ce qui permet au destinataire de dédupliquer de manière transparente (clé primaire \texttt{message\_uuid} en SQLite) si les deux chemins finissent par aboutir.
-    \item \textbf{Routage aveugle rotatif (\texttt{BlindTag})} : chaque \texttt{DtnBundle} est estampillé d'un tag de routage aveugle rotatif par époque :
-    \[
-        \text{BlindTag} = \text{HMAC-SHA256}(\text{pair\_secret},\; \text{epoch})
-    \]
-    Les nœuds relais (y compris le démon \texttt{whispernetd} non authentifié) stockent le bundle dans \texttt{dtn\_relay\_bundles} sans pouvoir ni déchiffrer le contenu ni identifier l'émetteur ou le destinataire. L'interface affiche alors l'indicateur \emph{Queued via relay}.
-    \item \textbf{Sélection des $\sim$3 meilleurs relais mutuels par emploi du temps et PRoPHET} : l'activité en ligne de chaque pair est profilée dans \texttt{PeerActivityTimetable} sur 24 créneaux horaires en distinguant les \textbf{jours ouvrés} (lundi--vendredi) et les \textbf{week-ends} (samedi--dimanche). Lors d'une bascule DTN, \texttt{ProphetRoutingEngine.SelectTopRelays} évalue \textbf{tous les pairs mutuels} partageant au moins un groupe gouverné avec l'émetteur et le destinataire, en combinant la similarité cosinus des heures de présence avec le destinataire ($60\,\%$) et la prédictibilité PRoPHET ($40\,\%$), puis remet le bundle aux \textbf{3 meilleurs candidats}.
+    \item \textbf{QUIC (stream \texttt{0x03})} : chiffrement ECDH P-256 + AES-GCM (\texttt{pair\_secret}) et accusé \texttt{DirectMessageAck}.
+    \item \textbf{Repli DTN après 10\,s} : encapsule le message (\texttt{MessageUuid}) dans un \texttt{DtnBundle} avec déduplication en SQLite.
+    \item \textbf{Tag \texttt{BlindTag}} : $\text{HMAC-SHA256}(\text{pair\_secret},\; \text{epoch})$ ; les relais stockent le paquet dans \texttt{dtn\_relay\_bundles} sans lecture du contenu ni des identités.
+    \item \textbf{Sélection de 3 relais} : \texttt{ProphetRoutingEngine.SelectTopRelays} combine présence horaire (\texttt{PeerActivityTimetable}, $60\,\%$) et score PRoPHET ($40\,\%$).
 \end{enumerate}
 
-\subsection{Idées}
-\subsubsection{Raspberry PI : Point de Meeting 24/24}
+\subsection{Résilience : MeetingNode, PeerCache et Mainline DHT}
 
-Dans un réseau pair-à-pair pur, un problème classique apparaît lorsqu'un utilisateur démarre son application alors que ses anciens contacts sont hors ligne : il ne sait plus à qui envoyer son premier \texttt{JOIN}. Déployer un ou plusieurs \textbf{Raspberry Pi} allumés 24h/24 comme \emph{Points de Meeting} (nœuds d'amorçage et de rendez-vous) résout ce problème tout en conservant une architecture décentralisée.
+\begin{pedagogie}{MeetingNode, SQLite PeerCache et Mainline DHT}
+\textbf{\texttt{MeetingNode}} tourne sur un Raspberry Pi allumé 24h/24 comme point de rendez-vous. \textbf{\texttt{PeerCache}} enregistre les adresses dans une base SQLite sur disque pour reprendre sans saisie de lien. \textbf{Mainline DHT} sert de bottin sans serveur (via les pairs BitTorrent) pour retrouver l'IP d'un appareil depuis son identifiant.
+\end{pedagogie}
 
-\paragraph{1. Rôle du Point de Meeting dans le réseau P2P.}
-Le Raspberry Pi n'est pas un serveur central qui relaie toutes les conversations : c'est un nœud spécialisé du maillage qui assure la découvrabilité :
+\begin{center}
+    \includegraphics[width=0.88\linewidth]{image10.png}
+\end{center}
+
 \begin{itemize}
-    \item \textbf{Identité stable et disponibilité continue} : tout comme un client qui persiste sa clé pour garder son identité utilisateur, le Raspberry Pi sauvegarde sa \texttt{SecretKey} Iroh sur disque (ex. \texttt{/var/lib/whispernet/identity.key}) afin de conserver un \texttt{EndpointId} fixe. La différence clé est que les clients ont une \emph{présence réseau intermittente} (PC éteint, veille, changement de Wi-Fi), alors que le Point de Meeting reste joignable 24h/24 et peut donc être embarqué comme point d'ancrage fiable dans la configuration par défaut.
-    \item \textbf{Stockage et redistribution des \texttt{EndpointId}} : le Point de Meeting exécute \textbf{HyParView} avec une \emph{Vue Passive} élargie (ex. 100 à 500 entrées au lieu de 30). Dès qu'un client rejoint le réseau (\texttt{JOIN}) ou effectue un \texttt{Shuffle}, le Raspberry Pi enregistre son \texttt{EndpointId} (ainsi que ses adresses/relais) et lui redistribue un échantillon de pairs actifs récemment vus.
-    \item \textbf{Identification explicite (\texttt{NodeRole::MeetingPoint})} : lors des échanges HyParView (\texttt{Join}, \texttt{Neighbor}, \texttt{Shuffle}), chaque nœud annonce son rôle (\texttt{Peer} standard ou \texttt{MeetingPoint}). Cette distinction permet :
+    \item \textbf{\texttt{MeetingNode} 24h/24} : nœud sur Raspberry Pi avec clé \texttt{SecretKey} sur disque, \texttt{PassiveView} de 100 à 500 entrées et rôle \texttt{NodeRole::MeetingPoint}.
+    \item \textbf{PeerCache SQLite} : priorité aux \texttt{MeetingPoint}, puis pairs à 0 échec, puis pairs à moins de 5 échecs, puis politique LRU avec TTL de 7 jours et \emph{Grace Fallback}.
+    \item \textbf{Mainline DHT (BEP-44)} : annuaire par \texttt{NodeId} (max 1\,000 octets, TTL 2 heures, 1--5 s) pour connexions d'amorçage, reprise après absence et fusion d'îlots (\texttt{PartitionHealTimer} toutes les 3 minutes).
+\end{itemize}
+
+\newpage
+
+\section{Couche d'application (\texttt{Whispernet.App.Messaging})}
+
+\begin{center}
+    \includegraphics[width=0.88\linewidth]{image11.png}
+\end{center}
+
+\subsection{Comptes et chiffrement du coffre}
+
+\begin{pedagogie}{ECDSA, SHA-256, PBKDF2 et AES-256-GCM}
+\textbf{ECDSA} crée une paire de clés (carte d'identité et signature). \textbf{SHA-256} en tire une empreinte de 64 caractères (\texttt{AuthorId}). \textbf{PBKDF2} transforme le mot de passe en clé de coffre par 600\,000 tours de calcul, puis \textbf{AES-256-GCM} ferme les fichiers du compte sur disque.
+\end{pedagogie}
+
+\begin{itemize}
+    \item \textbf{Identité} : paire ECDSA NIST P-256 ; $\texttt{AuthorId} = \text{SHA-256}(\text{PublicKeySpki})$ (64 caractères en base 16).
+    \item \textbf{Dérivation} : PBKDF2-SHA256 (600\,000 itérations, sel de 16 octets) $\rightarrow$ \texttt{KEK}.
+    \item \textbf{Chiffrement} : \texttt{identity.key.enc}, \texttt{folder.dek.enc} et \texttt{vault/} sous chiffrement \textbf{AES-256-GCM} avec AAD ; effacement RAM via \texttt{CryptographicOperations.ZeroMemory}.
+    \item \textbf{Chemins (\texttt{WhispernetPaths})} : \texttt{\%APPDATA\%\textbackslash Whispernet} (Windows) et \texttt{\textasciitilde/.local/share/whispernet} (Linux).
+\end{itemize}
+
+\subsection{Groupes, topologie et DAG \texttt{ChatEvent}}
+
+\begin{pedagogie}{CRDT, DAG de causalité et hystérésis}
+Un \textbf{CRDT} fusionne les décisions de modération sans serveur de manière identique sur chaque appareil. Un \textbf{DAG} relie chaque message à ses prédécesseurs avec un compteur de Lamport pour fixer l'ordre d'affichage. Jusqu'à 16 membres, chaque appareil parle en liaison directe (\emph{Full Mesh}) ; au-delà, le groupe bascule vers l'arbre Plumtree.
+\end{pedagogie}
+
+\begin{center}
+    \includegraphics[width=0.88\linewidth]{image12.png}
+\end{center}
+
+\begin{itemize}
+    \item \textbf{Clé de groupe} : paire ECDSA P-256 par groupe ($\texttt{GroupId} = \text{SHA-256}(\text{GroupPublicKeySpki})$) signant \texttt{GroupManifest}.
+    \item \textbf{Statuts CRDT (LWW)} : \texttt{Admitted}, \texttt{Silenced}, \texttt{Banned}, \texttt{Unknown}, rejoués par \texttt{(LamportClock, Rang, IssuedAtUtc, ActionId)} avec révocation sur l'historique et compactage.
+    \item \textbf{Hystérésis} : Full Mesh jusqu'à 16 pairs ; passage en Plumtree ($\lceil \ln(N) \rceil + 2$) au-delà de 16 ; retour sous 12.
+    \item \textbf{\texttt{ChatEvent} DAG} : 1 à 15 parents, horloge de Lamport, départage par \texttt{timestamp\_ms} et signature ECDSA P-256.
+\end{itemize}
+
+\subsection{Identicons des hash et icônes de groupe}
+
+\begin{pedagogie}{Jdenticon-net, WebP et Sdcb.SimdCodecs}
+\textbf{\texttt{Jdenticon-net}} dessine un avatar géométrique sur l'appareil depuis l'empreinte d'un pair, sans appel sur Internet. \textbf{\texttt{Sdcb.SimdCodecs}} compresse l'image d'un groupe en \textbf{WebP} (\texttt{64x64}) pour l'envoi dans le manifeste, puis la convertit en \textbf{JPEG} pour l'affichage dans l'interface.
+\end{pedagogie}
+
+\begin{itemize}
+    \item \textbf{Avatars des pairs (\texttt{Jdenticon-net})} : activation par l'interface via \texttt{EnableAutoAvatars(...)} dans \texttt{WhispernetClientFacade} ; génération depuis le hash \texttt{AuthorId} (\texttt{BackColor = \#5d400a18}, \texttt{ColorLightness = [0.26..1.00]}, \texttt{GrayscaleLightness = [0.18..0.75]}, \texttt{ColorSaturation = 0.33}, \texttt{GrayscaleSaturation = 0.52}, \texttt{Padding = 0.14}), en SVG sur Linux (\texttt{Aprillz.MewUI.Svg}) et en PNG sur Windows (\texttt{SaveAsPng}), avec stockage sous \texttt{<cacheDirectory>/avatars/}.
+    \item \textbf{Badges et icônes des groupes} : initiales du groupe en \texttt{\#FFFFFF} sur un fond de couleur selon \texttt{SHA-256(GroupId)} ; en option, image \texttt{64x64} en WebP (\texttt{Sdcb.SimdCodecs}) dans \texttt{GroupManifest.IconWebpBase64} ($\le 32\,\mathrm{Ko}$), avec conversion en JPEG lors de la réception par l'interface.
+\end{itemize}
+
+\subsection{Budget de connexions et groupes \texttt{Hot}/\texttt{Cold}}
+
+\begin{pedagogie}{Budget de connexions et états \texttt{Hot}/\texttt{Cold}}
+Chaque groupe maintient une liste de voisins (\texttt{ActiveView}) via QUIC. Au-delà de 10 groupes, le nombre de connexions sature la machine. Le budget de connexions garde au maximum 10 groupes en état \texttt{Hot} (tous leurs voisins), puis réduit les groupes sans trafic depuis 30 minutes en état \texttt{Cold} avec seulement 2 connexions de veille. Un message ou un clic réveille le groupe vers \texttt{Hot}.
+\end{pedagogie}
+
+\begin{itemize}
+    \item \textbf{Raison de l'implémentation} : éviter la saturation des connexions QUIC (environ 10--12 liens par groupe sous Plumtree, soit près de 100 liens pour 10 groupes) lorsque l'utilisateur appartient à plus de 10 groupes.
+    \item \textbf{Seuils (\texttt{GroupMeshService})} : \texttt{DefaultMaxHotGroups = 10}, \texttt{DefaultColdActiveViewSize = 2} et \texttt{DefaultHotIdleTimeout = 30 min} ; sous le seuil de 10 groupes, 0 groupe ne passe en \texttt{Cold}.
+    \item \textbf{Transition \texttt{Hot} $\leftrightarrow$ \texttt{Cold}} : au-delà de 10 groupes, \texttt{EvaluateColdTransitions} et \texttt{SetGroupCold} réduisent \texttt{ActiveView} à 2 pairs (priorité aux pairs déjà en lien dans un groupe \texttt{Hot}), déplacent le reste dans \texttt{PassiveView} et ferment les liens QUIC sans autre usage (\texttt{ShouldClosePhysicalConnection}) ; \texttt{SetGroupHot} rétablit $\lceil \ln(N) \rceil + 2$ liens sur envoi ou réception (\texttt{Chat}, \texttt{IHAVE}, \texttt{DagSyncBatch}, \texttt{RosterSync}).
+    \item \textbf{Impact sur l'interface (\texttt{WhispernetClientFacade})} :
     \begin{itemize}
-        \item aux clients de conserver les \texttt{MeetingPoint} comme \emph{ancre de secours} prioritaire si leur \texttt{active\_view} et leur \texttt{passive\_view} deviennent vides ;
-        \item au Point de Meeting de fonctionner optionnellement en mode \textbf{HyParView-only} (ou de refuser le rôle \emph{Eager} dans Plumtree) afin de ne pas saturer sa bande passante et sa carte SD avec le trafic applicatif, tout en assurant la topologie.
+        \item \emph{Sélection de groupe} : \texttt{ChannelSidebar.SwitchActiveGroup} appelle \texttt{SetGroupHotAsync(groupId, channelDags)} pour rétablir \texttt{ActiveView} et demander un rattrapage DAG sur 3 pairs (\texttt{ActiveView.Take(3)}).
+        \item \emph{Envoi de message} : \texttt{SendChannelMessageAsync} bascule le groupe vers \texttt{Hot} avant diffusion.
+        \item \emph{Suivi d'état dans l'UI} : abonnement à \texttt{GroupStateChanged} et lecture par \texttt{GetGroupState} / \texttt{GetAllGroupStates} pour indiquer l'état \texttt{Hot}/\texttt{Cold} dans la barre de groupes, journaliser \texttt{[conn\_budget]} et autoriser la mise en veille via \texttt{SetGroupCold}.
     \end{itemize}
 \end{itemize}
 
-\paragraph{2. Architecture en couches pour un déploiement léger sur Linux.}
-Pour que le même cœur protocolaire tourne aussi bien sur un poste client (Windows/Linux avec interface) que en programme de terminal ultra-léger sur Raspberry Pi (\texttt{linux-arm64}), le projet doit être découpé en couches strictement indépendantes :
+\section{Protection anti-spam : Hashcash 8\,Kio}
+
+\begin{pedagogie}{Hashcash en mémoire RAM}
+\textbf{Hashcash} impose un calcul d'attente seulement en cas d'envoi en rafale, pour freiner le spam sans gêner l'usage de tous les jours. L'usage d'un tampon de \textbf{8\,Kio} en RAM bloque l'avantage des puces de minage (ASIC/CORDIC).
+\end{pedagogie}
 
 \begin{center}
-\begin{tikzpicture}[
-    node distance=0.45cm,
-    layer/.style={draw=PrimaryBlue, thick, rounded corners=3pt, fill=SoftBg, text width=11.5cm, align=center, inner sep=6pt, font=\small}
-]
-    \node[layer, fill=AccentTeal!10, draw=AccentTeal] (ui) {\textbf{Couche Application / Hôte} \\ \footnotesize \texttt{Whispernet.Client} (UI Desktop/Mobile) \quad $\vert$ \quad \texttt{Whispernet.MeetingNode} (CLI Linux 24/24)};
-    \node[layer, below=of ui] (transport) {\textbf{Couche Transport \& I/O} \\ \footnotesize \texttt{Whispernet.Transport.Iroh} — Encapsule \texttt{N0.IrohNet} (QUIC, NAT traversal, timers OS)};
-    \node[layer, below=of transport, fill=PrimaryBlue!8] (core) {\textbf{Couche Protocole Pure (Sans-I/O)} \\ \footnotesize \texttt{Whispernet.Core} — Machines à états HyParView \& Plumtree (zéro dépendance I/O ou UI)};
-\end{tikzpicture}
+    \includegraphics[width=0.88\linewidth]{image13.png}
 \end{center}
 
-\begin{itemize}
-    \item \textbf{\texttt{Whispernet.Core}} : contient uniquement les structures \texttt{HyParViewState}, \texttt{PlumtreeState} et la logique pure. Compilable partout sans aucune dépendance native.
-    \item \textbf{\texttt{Whispernet.Transport.Iroh}} : exécute les \texttt{OutAction} via \texttt{N0.IrohNet} (qui fournit nativement les binaires \texttt{linux-arm64} pour Raspberry Pi via \texttt{N0.IrohNet.NativeAssets.Linux}).
-    \item \textbf{\texttt{Whispernet.MeetingNode}} : un simple exécutable console sans interface graphique (\texttt{OutputType=Exe}), piloté par CLI ou fichier de configuration, très peu gourmand en RAM et facilement supervisé par \texttt{systemd} (\texttt{Restart=always}) sur Raspberry Pi OS / Arch Linux ARM.
-\end{itemize}
-
-\subsubsection{Mécanisme de Peer Caching, ordre de priorité et tolérance aux pannes}
-
-Au redémarrage ou après une coupure réseau, le \textbf{Peer Caching} (\texttt{PeerCacheEngine.cs} et \texttt{SqlitePeerCacheRepository.cs}) permet de retrouver le maillage automatiquement sans resaisir de ticket.
-
-\paragraph{1. Ordre de priorité (du 1\textsuperscript{er} au dernier)} :
-\begin{enumerate}
-    \item \textbf{\texttt{MeetingPoint} 24/24} : toujours en tête et immunisés contre l'éviction automatique.
-    \item \textbf{Pairs frais et fidèles (\texttt{ConsecutiveFailures == 0})} : triés par \texttt{LastSeenUtc} décroissant (plus récent d'abord) puis \texttt{SuccessCount} décroissant.
-    \item \textbf{Pairs en probation (\texttt{0 < ConsecutiveFailures < 5})} : triés du moins d'échecs au plus d'échecs.
-    \item \textbf{Pairs les plus anciens} : essayés en dernier et évincés en premier (politique \emph{LRU}).
-\end{enumerate}
-
-\paragraph{2. Tolérance aux pannes et \emph{Grace Fallback}} :
-\begin{table}[h!]
-\centering
-\footnotesize
-\begin{tabular}{@{}llp{7.6cm}@{}}
-\toprule
-\textbf{Paramètre} & \textbf{Défaut} & \textbf{Rôle} \\
-\midrule
-\texttt{MaxConsecutiveFailures} & \texttt{5} échecs & Éviction après 5 échecs d'affilée (remis à \texttt{0} dès qu'un contact réussit). \\
-\texttt{RetryCooldownBase} & \texttt{10 s} & Backoff exponentiel ($10\text{s}, 20\text{s}, 40\text{s}\dots$) entre deux tentatives sur le même pair. \\
-\texttt{PeerCacheMaxAge} (TTL) & \texttt{7 jours} & Âge maximal d'un pair standard avant d'être marqué périmé (\emph{stale}). \\
-Immunité \texttt{MeetingPoint} & Toujours active & Les Points de Meeting ne sont jamais purgés automatiquement. \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Si tout le cache standard dépasse 7 jours après une longue absence, le mode \textbf{\emph{Grace Fallback}} (\texttt{AllowStaleFallbackWhenCacheEmpty}) accorde \textbf{1 dernière chance} (\texttt{ConsecutiveFailures = Max - 1}) aux anciens pairs les plus fiables : ceux qui répondent sont réhabilités, les autres sont purgés. Si aucun pair ni \texttt{MeetingPoint} ne répond, \texttt{OutAction::PeerCacheExhausted} invite l'utilisateur à saisir un nouveau ticket.
-
-\subsubsection{Mainline DHT : Découverte décentralisée et les 3 cas d'usage}
-
-Dans notre pile Iroh personnalisée (compilée avec \texttt{iroh-mainline-address-lookup}), chaque nœud publie périodiquement ses coordonnées signées (paquets \textbf{Pkarr}) sur la \textbf{Mainline DHT BitTorrent (BEP-44)} lorsque \texttt{DiscoveryConfig::All} est activé.
-
-\paragraph{1. À quoi sert exactement la Mainline DHT (et quelles sont ses limites) ?}
-La Mainline DHT joue le rôle d'\textbf{annuaire mondial 100\,\% décentralisé} (sans serveur DNS central). Elle permet à Whispernet de retrouver l'adresse IP, le port UDP et le relais actuels d'un pair \textbf{uniquement à partir de son \texttt{NodeId} (\texttt{EndpointId} Ed25519)}, même si son ancien ticket a expiré ou s'il a changé de réseau.
-
-\begin{attention}{Limites pragmatiques du protocole BEP-44}
-La Mainline DHT impose une taille maximale de \textbf{1\,000 octets} par entrée mutable, un TTL d'environ \textbf{2 heures} (nécessitant une republication périodique) et une latence de résolution Kademlia UDP de \textbf{1 à 5 secondes}.
-Par conséquent, \textbf{la DHT ne transporte jamais les messages du chat} : elle est utilisée uniquement au moment d'établir une connexion (\texttt{IrohEndpointAdapter.ConnectSmartAsync}), puis le flux \textbf{QUIC} reste ouvert en mémoire ($< 10\text{ ms}$ par message).
-\end{attention}
-
-\paragraph{2. Les 3 cas d'usage de la DHT dans Whispernet.}
-
-\begin{enumerate}
-    \item \textbf{Cas 1 — Messagerie 1-to-1 et petits groupes ($\le 13$ pairs directs)} :
-    Tant qu'un pair connaît $\le 13$ autres membres dans le groupe, il maintient jusqu'à 13 connexions QUIC directes 1-on-1 dans sa \texttt{ActiveView} (résolues au premier contact via la Mainline DHT si le ticket en cache est absent), sans relais multi-sauts.
-
-    \item \textbf{Cas 2 — Démarrage de HyParView avec un cache de pairs périmé} (\texttt{InitiateReconnection}) :
-    Si un client revient après une longue absence et que tous les \texttt{EndpointTicket} stockés dans sa table SQLite \texttt{peer\_cache} sont obsolètes (IP ou relais changés), leur \texttt{NodeId} cryptographique reste identique. \texttt{PeerCacheEngine.InitiateReconnection} émet alors \texttt{OutAction::Connect(..., AllowDhtLookup: true)} pour retrouver les pairs en sursis (\emph{Grace Fallback}) ou les Points de Meeting 24/24 directement via la Mainline DHT.
-
-    \item \textbf{Cas 3 — Fusion des partitions réseau (Anti-îlots)} (\texttt{PartitionHealTimer} + \texttt{ProbeForPartitionHeal}) :
-    Si le réseau se scinde temporairement en deux îlots isolés (ex. \textbf{Îlot A} = \{A, B, C\} et \textbf{Îlot B} = \{D, E, F\}), les \texttt{Shuffle} internes ne suffisent plus à les réunir car chaque îlot a sa propre \texttt{ActiveView} pleine.
-\end{enumerate}
-
-\begin{center}
-\begin{tikzpicture}[
-    node distance=1.1cm,
-    peer/.style={circle, draw=PrimaryBlue, thick, fill=SoftBg, minimum size=7mm, font=\small\bfseries},
-    island/.style={draw=BorderGray, dashed, rounded corners=6pt, inner sep=8pt},
-    dht/.style={-{Stealth[length=2.5mm]}, thick, WarmAmber}
-]
-    % Îlot A
-    \node[peer] (A) {A};
-    \node[peer, below left=0.8cm and 0.6cm of A] (B) {B};
-    \node[peer, below right=0.8cm and 0.6cm of A] (C) {C};
-    \draw[thick, PrimaryBlue] (A) -- (B) -- (C) -- (A);
-    \node[island, fit=(A)(B)(C), label=above:{\scriptsize\textbf{Îlot A}}] {};
-
-    % Îlot B
-    \node[peer, right=4.8cm of A] (D) {D};
-    \node[peer, below left=0.8cm and 0.6cm of D] (E) {E};
-    \node[peer, below right=0.8cm and 0.6cm of D] (F) {F};
-    \draw[thick, AccentTeal] (D) -- (E) -- (F) -- (D);
-    \node[island, fit=(D)(E)(F), label=above:{\scriptsize\textbf{Îlot B}}] {};
-
-    % Pont DHT
-    \draw[dht] (C) to[bend right=18] node[below, font=\scriptsize\bfseries, color=WarmAmber] {1. \texttt{ConnectSmartAsync(D, AllowDht=true)}} (E);
-    \draw[dht, dashed] (E) to[bend right=18] node[above, font=\scriptsize, color=PrimaryBlue] {2. \texttt{SHUFFLE} inter-îlots $\rightarrow$ fusion} (C);
-\end{tikzpicture}
-\end{center}
-
-À chaque expiration du \texttt{PartitionHealTimer} (toutes les 3 minutes), \texttt{ProbeForPartitionHeal} choisit un \emph{Pair Pont} absent de l'îlot courant (un \texttt{MeetingPoint} non connecté ou un pair du cache absent de \texttt{SeenNodesInCurrentEpoch}), le résout via la Mainline DHT et lui envoie un \texttt{JOIN} ou un \texttt{SHUFFLE} : les deux Vues Passives s'échangent et les îlots fusionnent automatiquement.
-
-\section{Couche Applicative (\texttt{Whispernet.App.Messaging})}
-
-La couche \texttt{Whispernet.App.Messaging} sépare explicitement l'\textbf{identité réseau} d'un appareil (\texttt{NodeId} Ed25519 géré par Iroh pour le transport QUIC) de l'\textbf{identité d'auteur} de l'utilisateur (\texttt{AuthorId}), tout en assurant la protection cryptographique des comptes locaux et de leurs fichiers.
-
-\subsection{Création de compte et identité d'auteur}
-
-Lors de la création d'un compte via \texttt{IAccountService.CreateAccountAsync(username, password?)}, deux champs sont présentés à l'utilisateur : un \textbf{nom d'utilisateur} (obligatoire, normalisé et borné à 64 caractères sans caractères de contrôle) et un \textbf{mot de passe optionnel}.
-
-\begin{itemize}
-    \item \textbf{Paire de clés asymétriques} : génération d'une paire \textbf{ECDSA sur la courbe NIST P-256} (\texttt{ECDsa.Create(ECCurve.NamedCurves.nistP256)}) via la bibliothèque standard \texttt{.NET 10} (\texttt{System.Security.Cryptography}). La clé publique est exportée au format \textbf{SPKI DER} et la clé privée au format \textbf{PKCS\#8 DER}.
-    \item \textbf{Dérivation de l'\texttt{AuthorId}} : l'identifiant unique et vérifiable de l'auteur est calculé par hachage cryptographique \textbf{SHA-256} de la clé publique SPKI (\texttt{AuthorId = SHA256(PublicKeySpki)} en hexadécimal minuscule sur 64 caractères).
-    \item \textbf{Signature applicative} : une fois le compte déverrouillé (\texttt{AccountSession}), l'auteur signe ses messages et métadonnées avec sa clé privée ECDSA P-256, vérifiable par tout pair disposant de la clé publique SPKI.
-\end{itemize}
-
-\subsection{Sécurisation et chiffrement symétrique}
-
-Lorsque l'utilisateur renseigne un mot de passe, la clé privée et l'ensemble du coffre de fichiers du compte sont chiffrés de manière authentifiée :
-
-\begin{center}
-\begin{tikzpicture}[
-    node distance=0.55cm and 0.65cm,
-    box/.style={rectangle, draw=PrimaryBlue, thick, fill=SoftBg, rounded corners=4pt, minimum width=2.7cm, minimum height=0.8cm, align=center, font=\scriptsize\bfseries},
-    sec/.style={rectangle, draw=AccentTeal, thick, fill=white, rounded corners=4pt, minimum width=2.8cm, minimum height=0.8cm, align=center, font=\scriptsize},
-    arr/.style={-{Stealth[length=2.1mm]}, thick, PrimaryBlue}
-]
-    \node[box] (pwd) {Mot de passe\\+ Sel (16 o)};
-    \node[sec, right=0.65cm of pwd] (kdf) {PBKDF2-SHA256\\(600\,000 itér.) $\rightarrow$ \textbf{KEK}};
-    \node[sec, above right=0.35cm and 0.7cm of kdf] (key) {\texttt{identity.key.enc}\\(AES-256-GCM + AAD)};
-    \node[sec, below right=0.35cm and 0.7cm of kdf] (dek) {\texttt{folder.dek.enc}\\(DEK 256 bits)};
-    \node[box, right=0.65cm of dek] (vault) {Dossier \texttt{vault/}\\(AES-256-GCM)};
-
-    \draw[arr] (pwd) -- (kdf);
-    \draw[arr] (kdf) -- (key);
-    \draw[arr] (kdf) -- (dek);
-    \draw[arr] (dek) -- (vault);
-\end{tikzpicture}
-\end{center}
-
-\begin{enumerate}
-    \item \textbf{Dérivation de la clé maître (KEK)} : \texttt{Rfc2898DeriveBytes.Pbkdf2} avec \textbf{HMAC-SHA256}, \textbf{600\,000 itérations} et un sel aléatoire de 16 octets produit une clé maître de 256 bits (\texttt{KEK}). Aucun mot de passe ni condensat n'est stocké sur disque.
-    \item \textbf{Enveloppe KEK / DEK et chiffrement AES-256-GCM} : la clé privée PKCS\#8 (\texttt{identity.key.enc}) et une clé aléatoire dédiée au dossier (\texttt{DEK} dans \texttt{folder.dek.enc}) sont chiffrées par \textbf{AES-256-GCM} (nonce aléatoire 12 octets, tag d'authentification 16 octets et \emph{Associated Data} liant l'\texttt{AuthorId} et l'usage). Un mauvais mot de passe est immédiatement rejeté par l'échec de vérification du tag GCM (\texttt{CryptographicException}).
-    \item \textbf{Chiffrement du dossier du compte (\texttt{vault/})} : chaque fichier écrit via \texttt{WriteVaultFileAsync} est chiffré avec la \texttt{DEK} sous \textbf{AES-256-GCM} avec son chemin relatif en AAD (empêchant toute substitution de fichier) et une protection stricte contre la traversée de chemin (\texttt{..}).
-    \item \textbf{Hygiène mémoire et permissions OS} : tous les tampons sensibles (\texttt{privateKeyPkcs8}, \texttt{KEK}, \texttt{DEK}, octets du mot de passe) sont effacés via \texttt{CryptographicOperations.ZeroMemory} dans des blocs \texttt{finally} et lors de \texttt{AccountSession.Dispose()}. Sous Linux/macOS, les permissions sont restreintes à \texttt{0700} sur les dossiers et \texttt{0600} sur les fichiers.
-    \item \textbf{Mode sans mot de passe} : si le mot de passe est omis, le compte reste utilisable sans invite de déverrouillage (\texttt{IsPasswordProtected = false}), tout en conservant sa paire ECDSA P-256, son \texttt{AuthorId} et les permissions OS restrictives.
-\end{enumerate}
-
-\subsection{Répertoire de données multiplateforme (\texttt{WhispernetPaths})}
-
-Le module \texttt{WhispernetPaths} centralise l'emplacement des données applicatives selon le système d'exploitation :
-\begin{itemize}
-    \item \textbf{Windows} : \texttt{\%APPDATA\%\textbackslash Whispernet} (\texttt{SpecialFolder.ApplicationData}).
-    \item \textbf{Linux} : \texttt{\textasciitilde/.local/share/whispernet} (\texttt{SpecialFolder.LocalApplicationData} ou \texttt{\$HOME/.local/share/whispernet}).
-\end{itemize}
-
-Sous cette racine, l'arborescence regroupe \texttt{accounts/<authorId>/} (\texttt{profile.json}, \texttt{identity.key[.enc]}, \texttt{folder.dek.enc}, \texttt{vault/}) ainsi que la base SQLite \texttt{peer\_cache.db}. Un paramètre optionnel \texttt{rootDirectory} reste injectable pour isoler les tests automatisés.
-
-\subsection{Administration et modération des groupes}
-
-À la création d'un groupe, une nouvelle \textbf{paire de clés ECDSA P-256 dédiée au groupe} (séparée de la clé personnelle \texttt{AuthorId}) est générée : seul l'administrateur en détient la clé privée (permettant de créer autant de groupes que souhaité), et \texttt{GroupId = SHA-256(GroupPublicKeySpki)}. Comme chaque lien pair-à-pair est déjà chiffré de bout en bout par \textbf{QUIC / TLS 1.3} (Iroh), la sécurité du groupe ne nécessite aucune rotation de clé par époque : elle repose sur l'authentification de l'\texttt{AuthorId} et deux structures signées :
-\begin{enumerate}
-    \item \textbf{\texttt{GroupManifest} (signé par le créateur)} : définit le titre, le mot de passe d'admission optionnel, le TTL des messages éphémères, la fermeture définitive (\texttt{IsTerminated}) et la liste des clés publiques des \textbf{Modérateurs}.
-    \item \textbf{Liste d'admis et de modération (CRDT LWW signé par un modérateur ou le créateur)} : registre distribué associant chaque \texttt{AuthorId} à un statut (\texttt{Admitted}, \texttt{Silenced}, \texttt{Banned}), fusionné de manière déterministe par \emph{Last-Write-Wins} \texttt{(LamportClock, Timestamp, SignerId)}.
-\end{enumerate}
-
-\begin{center}
-\begin{tikzpicture}[
-    node distance=0.7cm and 0.8cm,
-    owner/.style={rectangle, draw=PrimaryBlue, thick, fill=SoftBg, rounded corners=4pt, minimum width=3.1cm, minimum height=0.85cm, align=center, font=\scriptsize\bfseries},
-    mod/.style={rectangle, draw=AccentTeal, thick, fill=white, rounded corners=4pt, minimum width=3.2cm, minimum height=0.85cm, align=center, font=\scriptsize},
-    peer/.style={rectangle, draw=WarmAmber, thick, fill=SoftBg, rounded corners=4pt, minimum width=3.2cm, minimum height=0.85cm, align=center, font=\scriptsize},
-    arr/.style={-{Stealth[length=2.1mm]}, thick, PrimaryBlue}
-]
-    \node[owner] (own) {Clé Créateur (Owner)\\$\texttt{GroupId} = \text{SHA256}(\text{PubKey})$};
-    \node[mod, right=0.8cm of own] (manifest) {\texttt{GroupManifest}\\Règles + Clés Modérateurs};
-    \node[mod, right=0.8cm of manifest] (crdt) {Liste d'admis CRDT (LWW)\\\texttt{AuthorId} $\rightarrow$ \texttt{Admitted|Silenced|Banned}};
-
-    \node[peer, below=1.0cm of manifest] (alice) {Membre de retour hors-ligne\\(\texttt{AuthorId} = \textbf{Admitted})};
-    \node[peer, below=1.0cm of crdt] (bob2) {Banni ou nouveau compte\\(\textbf{Banned} / \textbf{Unknown})};
-
-    \draw[arr] (own) -- node[above, font=\scriptsize] {signe} (manifest);
-    \draw[arr] (manifest) -- node[above, font=\scriptsize] {autorise} (crdt);
-    \draw[arr, AccentTeal] (crdt) -- node[left, font=\scriptsize\bfseries] {Accès QUIC autorisé} (alice);
-    \draw[arr, WarmAmber, dashed] (crdt) -- node[right, font=\scriptsize\bfseries] {Refus + Déconnexion} (bob2);
-\end{tikzpicture}
-\end{center}
-
-\begin{center}
-\footnotesize
-\begin{tabular}{@{}lllp{6.0cm}@{}}
-\toprule
-\textbf{Statut (\texttt{AuthorId})} & \textbf{Publier} & \textbf{Recevoir (Overlay)} & \textbf{Comportement (retour hors-ligne / anti-Sybil)} \\
-\midrule
-\textbf{\texttt{Admitted}} & Oui & Oui & Rejoint immédiatement après une absence sans perte ni rotation de clé \\
-\textbf{\texttt{Silenced}} & Non (filtré) & Oui & Reçoit les messages mais ses envois sont ignorés dès le 1\textsuperscript{er} saut \\
-\textbf{\texttt{Banned}} & Non & Non (éjecté) & Déconnecté de HyParView/Plumtree ; aucun pair ne lui relaie les messages \\
-\textbf{\texttt{Unknown}} \emph{(non admis)} & Non & Non (refusé) & Empêche un banni de revenir avec un nouveau compte sans ré-admission \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\paragraph{Séquençage causal (DAG de gouvernance) et compactage.}
-Les décisions (\texttt{Admit}, \texttt{Silence}, \texttt{Ban}, \texttt{PromoteModerator}, \texttt{DemoteModerator}) forment un \textbf{DAG causal} (\texttt{Parents} + \texttt{LamportClock}) rejoué de façon déterministe sur tous les pairs selon \texttt{(LamportClock, Rang[Owner<Mod], IssuedAtUtc, ActionId)} :
-\begin{itemize}
-    \item \textbf{Révocation rétroactive} : si un modérateur révoqué tente de bannir des membres avant que sa révocation (\texttt{DemoteModerator}) n'arrive, le rejeu trie la révocation \emph{avant} ses abus et ignore automatiquement toutes ses décisions ultérieures.
-    \item \textbf{Compactage du journal} : \texttt{CompactGovernanceLog} purge les anciennes décisions obsolètes (remplacées pour un même membre ou annulées), et \texttt{GroupManifest} peut embarquer un \emph{checkpoint} (\texttt{CheckpointLamportClock} + \texttt{CheckpointMemberStates}) pour borner la taille du journal.
-\end{itemize}
-
-\subsection{Topologie unifiée des groupes avec hystérésis (Full Mesh vs $\lceil \ln(N) \rceil + 2$)}
-
-Il n'existe \textbf{aucune différence structurelle} entre un petit et un grand groupe : tous utilisent le même état \texttt{NodeState} (\texttt{HyParView} + \texttt{Plumtree}) avec une capacité de Vue Active adaptative gouvernée par une \textbf{hystérésis} (évitant les oscillations autour d'un seuil unique) :
-\[
-k_{\text{active}}(N) =
-\begin{cases}
-N - 1 \quad (\le 16) & \text{en mode \textbf{Full Mesh} (bascule vers Plumtree si } N - 1 > 16\text{)} \\
-\lceil \ln(N) \rceil + 2 & \text{en mode \textbf{Plumtree} (retour en Full Mesh uniquement si } N - 1 < 12\text{)}
-\end{cases}
-\]
-
-\begin{center}
-\begin{tikzpicture}[
-    peer/.style={circle, draw=PrimaryBlue, thick, fill=SoftBg, minimum size=6.2mm, inner sep=0pt, font=\scriptsize\bfseries},
-    passive/.style={circle, draw=BorderGray, dashed, fill=white, minimum size=5.8mm, inner sep=0pt, font=\scriptsize},
-    direct/.style={thick, PrimaryBlue},
-    gossip/.style={-{Stealth[length=2mm]}, thick, AccentTeal}
-]
-    % --- Panneau gauche : Petit groupe (Full Mesh) ---
-    \node[peer, fill=PrimaryBlue!18] (S) at (0,0) {Moi};
-    \node[peer] (P1) at (1.5, 0.9) {P1};
-    \node[peer] (P2) at (1.8, 0.0) {P2};
-    \node[peer] (P3) at (1.5,-0.9) {P3};
-    \node[peer] (P4) at (-1.3, 0.7) {P4};
-    \node[peer] (P5) at (-1.3,-0.7) {P5};
-
-    \foreach \p in {P1,P2,P3,P4,P5} {
-        \draw[direct] (S) -- (\p);
-    }
-    \draw[direct, opacity=0.35] (P1) -- (P2) -- (P3) -- (P5) -- (P4) -- (P1);
-    \node[below=1.25cm of S, align=center, font=\footnotesize] {\textbf{1. Full Mesh (1-on-1 direct)}\\\texttt{ActiveView} $\le 16$ (1 saut), \texttt{PassiveView} $= 0$};
-
-    % --- Flèches d'hystérésis ---
-    \draw[-{Stealth[length=2.2mm]}, thick, WarmAmber]
-        (2.4, 0.25) -- node[above, font=\scriptsize\bfseries] {$N - 1 > 16$} (4.2, 0.25);
-    \draw[-{Stealth[length=2.2mm]}, thick, AccentTeal]
-        (4.2,-0.25) -- node[below, font=\scriptsize\bfseries] {$N - 1 < 12$} (2.4,-0.25);
-
-    % --- Panneau droit : Grand groupe (Plumtree) ---
-    \node[peer, fill=PrimaryBlue!18] (L) at (6.7,0) {Moi};
-    \node[peer] (A1) at (8.2, 0.85) {A1};
-    \node[peer] (A2) at (8.2,-0.85) {A2};
-    \node[peer] (A3) at (5.3, 0.75) {A3};
-    \node[peer] (R1) at (9.7, 1.15) {R1};
-    \node[peer] (R2) at (9.7, 0.35) {R2};
-    \node[passive] (V1) at (5.2,-0.85) {V1};
-    \node[passive] (V2) at (6.7,-1.05) {V2};
-
-    \draw[gossip] (L) -- (A1);
-    \draw[gossip] (L) -- (A2);
-    \draw[gossip] (L) -- (A3);
-    \draw[gossip] (A1) -- (R1);
-    \draw[gossip] (A1) -- (R2);
-    \draw[dashed, BorderGray] (A2) -- (R2);
-
-    \node[below=1.25cm of L, align=center, font=\footnotesize] {\textbf{2. Overlay Plumtree}\\\texttt{ActiveView} $= \lceil \ln(N) \rceil + 2$, propagation multi-sauts};
-\end{tikzpicture}
-\end{center}
-
-\begin{center}
-\footnotesize
-\begin{tabular}{@{}ccccl@{}}
-\toprule
-\textbf{Pairs connus ($N-1$)} & \textbf{Régime actif} & \textbf{Capacité \texttt{ActiveView}} & \textbf{\texttt{PassiveView}} & \textbf{Acheminement des messages} \\
-\midrule
-$1 \dots 16$ & Full Mesh (initial) & $N - 1$ ($\le 16$ directs) & $0$ & Envoi 1-on-1 direct en 1 saut \\
-$17$ ($>16$) & Bascule Plumtree & $\lceil \ln(18) \rceil + 2 = \mathbf{5}$ & $12$ & Propagation multi-sauts Plumtree \\
-$12 \dots 16$ & Hystérésis (reste Plumtree) & $\lceil \ln(N) \rceil + 2 = \mathbf{5}$ & $7 \dots 11$ & Pas de repli brutal (anti-oscillation) \\
-$< 12$ ($\le 11$) & Retour Full Mesh & $N - 1$ ($\le 11$ directs) & $0$ & Retour aux connexions directes \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\subsection{Structure des messages et tri causal (\texttt{ChatEvent} DAG)}
-
-Chaque message applicatif est un nœud signé d'un \textbf{graphe acyclique dirigé (DAG) causal} :
-
-\begin{center}
-\footnotesize
-\begin{tabular}{@{}llp{7.8cm}@{}}
-\toprule
-\textbf{Champ} & \textbf{Type} & \textbf{Rôle et règle cryptographique} \\
-\midrule
-\texttt{event\_id} & \texttt{[u8; 32]} & \texttt{SHA-256(parents || payload)} : identifiant unique du message. \\
-\texttt{room\_id} & \texttt{[u8; 32]} & \texttt{GroupId = SHA-256(GroupOwnerPubKey)} signant les règles du groupe. \\
-\texttt{author\_id} & \texttt{PublicKey} & Clé publique de l'auteur (dont le condensat SHA-256 est l'\texttt{AuthorId}). \\
-\texttt{parents} & \texttt{Vec<[u8; 32]>} & \texttt{event\_id} du ou des messages précédents (\textbf{limite : 1 à 15 parents}). \\
-\texttt{logical\_clock} & \texttt{u64} & Horloge de Lamport : $\max(\text{parent.logical\_clock}) + 1$. \\
-\texttt{timestamp\_ms} & \texttt{u64} & Départage \emph{uniquement} les messages concurrents (même \texttt{logical\_clock}). \\
-\texttt{payload} & \texttt{Bytes} & Contenu applicatif du message. \\
-\texttt{signature} & \texttt{Signature} & Signature ECDSA P-256 de l'auteur couvrant l'ensemble de l'événement. \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\begin{center}
-\begin{tikzpicture}[
-    evt/.style={rectangle, draw=PrimaryBlue, thick, fill=SoftBg, rounded corners=4pt, minimum width=2.8cm, minimum height=0.85cm, align=center, font=\scriptsize},
-    merge/.style={rectangle, draw=AccentTeal, thick, fill=white, rounded corners=4pt, minimum width=3.1cm, minimum height=0.85cm, align=center, font=\scriptsize},
-    order/.style={rectangle, draw=WarmAmber, thick, fill=SoftBg, rounded corners=4pt, minimum width=3.2cm, minimum height=0.85cm, align=center, font=\scriptsize\bfseries},
-    arr/.style={-{Stealth[length=2.1mm]}, thick, PrimaryBlue}
-]
-    \node[evt] (e1) at (0,0) {\textbf{E1}\\$\text{clock}=1,\ \text{ts}=1000$};
-    \node[evt] (e2) at (3.6, 0.7) {\textbf{E2} (Pair A)\\$\text{clock}=2,\ \text{ts}=1050$};
-    \node[evt] (e3) at (3.6,-0.7) {\textbf{E3} (Pair B)\\$\text{clock}=2,\ \text{ts}=1040$};
-    \node[merge] (e4) at (7.5,0) {\textbf{E4} ($\le 15$ parents)\\$\text{parents}=[E2,E3],\ \text{clock}=3$};
-    \node[order] (hist) at (11.5,0) {Historique trié :\\$\mathbf{E1 \rightarrow E3 \rightarrow E2 \rightarrow E4}$};
-
-    \draw[arr] (e1) -- node[above left, font=\tiny] {parent} (e2);
-    \draw[arr] (e1) -- node[below left, font=\tiny] {parent} (e3);
-    \draw[arr] (e2) -- (e4);
-    \draw[arr] (e3) -- (e4);
-    \draw[-{Stealth[length=2.2mm]}, very thick, WarmAmber] (e4) -- (hist);
-\end{tikzpicture}
-\end{center}
-
-À chaque message reçu, l'historique converge vers le même ordre sur tous les pairs selon 3 critères : \textbf{(1)} ordre causal des \texttt{parents}, \textbf{(2)} \texttt{logical\_clock} croissant, puis \textbf{(3)} \texttt{timestamp\_ms} croissant en cas d'envoi simultané (ex. \textbf{E3} avant \textbf{E2} car $1040 < 1050$ à $\text{clock}=2$).
-
-% =========================================================================
-\section{Protection anti-spam : Hashcash exponentiel à mémoire dure}
-% =========================================================================
-
-Dans un réseau P2P sans serveur central, un pair malveillant pourrait inonder un salon ou envoyer des milliers de demandes d'amis. Pour l'en empêcher sans gêner les utilisateurs normaux, Whispernet utilise une \textbf{preuve de travail (Hashcash)} à \textbf{difficulté exponentielle} et \textbf{à mémoire dure} (\texttt{HashcashRateLimiterEngine}).
-
-\subsection{Comment savoir ce qui est « normal » ? (Quotas gratuits)}
-
-Un utilisateur humain ou une synchronisation normale ont des rythmes prévisibles :
-\begin{itemize}
-    \item \textbf{Usage normal = 0 calcul :} tant qu'un pair reste sous le quota gratuit de sa catégorie (par exemple \textbf{8 messages / 10\,s} ou \textbf{40 lots de synchro DAG / 10\,s}), ses paquets sont acceptés immédiatement sans aucune preuve de travail.
-    \item \textbf{Dépassement = coût exponentiel :} à chaque paquet en trop dans la fenêtre de temps (ou en cas de signature invalide), la difficulté augmente de \textbf{+2 bits}, ce qui multiplie par \textbf{4} le travail demandé à l'émetteur ($2^d$ essais), alors que le destinataire vérifie le résultat en \textbf{1 seule passe}.
-    \item \textbf{Interface utilisateur :} lorsqu'un client doit résoudre un défi Hashcash avant d'envoyer, la façade bloque temporairement la zone de saisie (\texttt{IsComposerBlocked}) jusqu'à la résolution en arrière-plan.
-\end{itemize}
-
-\begin{center}
-\begin{tikzpicture}[
-    box/.style={rectangle, draw=PrimaryBlue, thick, fill=SoftBg, rounded corners=4pt, minimum width=3.1cm, minimum height=0.95cm, align=center, font=\scriptsize},
-    okbox/.style={rectangle, draw=AccentTeal, thick, fill=white, rounded corners=4pt, minimum width=2.9cm, minimum height=0.9cm, align=center, font=\scriptsize\bfseries},
-    warnbox/.style={rectangle, draw=WarmAmber, thick, fill=SoftBg, rounded corners=4pt, minimum width=3.2cm, minimum height=0.95cm, align=center, font=\scriptsize},
-    redbox/.style={rectangle, draw=AlertRed, thick, fill=white, rounded corners=4pt, minimum width=3.1cm, minimum height=0.95cm, align=center, font=\scriptsize\bfseries},
-    arr/.style={-{Stealth[length=2.1mm]}, thick, PrimaryBlue}
-]
-    \node[box] (in) at (0,0) {\textbf{Paquet entrant}\\($\le 2\text{ Mio}$ max)};
-    \node[warnbox] (quota) at (4.1,0) {\textbf{Quota normal ?}\\(fenêtre glissante)};
-    \node[okbox] (ok) at (8.5, 0.9) {\color{AccentTeal}Accepté aussitôt\\(0 bit PoW)};
-    \node[redbox] (pow) at (8.5,-0.9) {\color{AlertRed}Défi Hashcash\\$d = d_0 + 2 \times \text{excès}$};
-    \node[box] (ui) at (12.4,-0.9) {\textbf{Côté émetteur :}\\Zone de texte bloquée\\pendant le calcul};
-
-    \draw[arr] (in) -- (quota);
-    \draw[-{Stealth[length=2.1mm]}, thick, AccentTeal] (quota) -- node[above left, font=\tiny] {Oui} (ok);
-    \draw[-{Stealth[length=2.1mm]}, thick, AlertRed] (quota) -- node[below left, font=\tiny] {Excès} (pow);
-    \draw[arr] (pow) -- (ui);
-\end{tikzpicture}
-\end{center}
-
-\subsection{Pourquoi « à mémoire dure » ? (Équité contre CORDIC / ASIC)}
-
-Un Hashcash classique basé uniquement sur SHA-256 peut être accéléré massivement par des puces spécialisées (ASIC, GPU ou architectures matérielles à décalage-addition de type \textbf{CORDIC}). Pour garder une équité entre un ordinateur/téléphone classique et du matériel spécialisé, chaque essai utilise un \textbf{tampon mémoire de 8\,Kio} (256 blocs de 32 octets) :
-
-\begin{center}
-\begin{tikzpicture}[
-    blk/.style={rectangle, draw=PrimaryBlue, fill=SoftBg, rounded corners=4pt, minimum width=1.6cm, minimum height=0.8cm, align=center, font=\scriptsize},
-    mhstep/.style={rectangle, draw=AccentTeal, thick, fill=white, rounded corners=4pt, minimum width=2.8cm, minimum height=0.85cm, align=center, font=\scriptsize},
-    arr/.style={-{Stealth[length=2mm]}, thick, PrimaryBlue}
-]
-    \node[mhstep] (seed) at (0,0) {\textbf{1. Graine}\\$\text{SHA-256}(\text{ctx} \| \text{nonce})$};
-    \node[mhstep] (fill) at (4.1,0) {\textbf{2. Remplissage}\\256 blocs ($8\text{ Kio}$)};
-    \node[mhstep] (mix) at (8.3,0) {\textbf{3. Sauts en RAM}\\$\text{idx} = \text{acc} \bmod 256$};
-    \node[blk] (z) at (12.0,0) {\textbf{4. Zéros}\\$\ge d$ bits ?};
-
-    \draw[arr] (seed) -- (fill);
-    \draw[arr] (fill) -- (mix);
-    \draw[arr] (mix) -- (z);
-\end{tikzpicture}
-\end{center}
-
-\noindent Parce que l'index lu à l'étape 3 dépend du résultat précédent, un circuit purement arithmétique (sans mémoire rapide par unité de calcul) ne peut pas dérouler le calcul en pipeline. Un processeur normal, lui, vérifie un tampon gagnant en \textbf{moins d'une milliseconde}.
+Sous quota, 0 calcul. Au-delà, la difficulté augmente de \textbf{+2 bits} par excès (travail $\times 4$), avec un tampon de \textbf{8\,Kio} (256 blocs de 32 octets) et blocage de la saisie (\texttt{IsComposerBlocked}).
 
 \begin{center}
 \footnotesize
 \begin{tabular}{@{}llccc@{}}
 \toprule
-\textbf{Classe de trafic} & \textbf{Paquets concernés} & \textbf{Quota gratuit} & \textbf{Base PoW} & \textbf{Pas / Plafond} \\
+\textbf{Classe} & \textbf{Paquets} & \textbf{Quota} & \textbf{Base} & \textbf{Pas / Plafond} \\
 \midrule
-\texttt{HumanMessage} & Chat de groupe, DM 1-on-1 & 8 / 10\,s & 4 bits & +2 bits / max 24 \\
-\texttt{EphemeralControl} & Indicateur de frappe, ACK & 6 / 10\,s & Rejet direct & — \\
+\texttt{HumanMessage} & Chat, DM & 8 / 10\,s & 4 bits & +2 bits / max 24 \\
+\texttt{EphemeralControl} & Frappe, ACK & 6 / 10\,s & Rejet & — \\
 \texttt{BulkSync} & \texttt{DagSyncBatch}, \texttt{RosterSync} & 40 / 10\,s & 4 bits & +2 bits / max 20 \\
 \texttt{UnsolicitedRequest} & \texttt{FriendRequest}, \texttt{JoinRequest} & 2 / 60\,s & 6 bits & +2 bits / max 24 \\
 \texttt{DtnRelay} & \texttt{DtnBundle}, \texttt{DtnTagQuery} & 15 / 10\,s & 6 bits & +2 bits / max 24 \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+\section{Fonctionnalités utilisateur et fonctions de façade}
+
+Ce tableau associe chaque action de l'interface graphique aux méthodes de \texttt{WhispernetClientFacade}.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}p{4.2cm}p{5.0cm}p{5.8cm}@{}}
+\toprule
+\textbf{Domaine} & \textbf{Action dans l'interface} & \textbf{Fonctions de façade} \\
+\midrule
+\textbf{Comptes} &
+Lister, créer, déverrouiller ou verrouiller un compte &
+\texttt{ListAccountsAsync}, \texttt{CreateAccountAsync}, \texttt{UnlockAccountAsync}, \texttt{LockAccount} \\
+\midrule
+\textbf{Réseau P2P} &
+Démarrer ou couper le maillage (démon ou Iroh) &
+\texttt{StartMeshRuntimeAsync}, \texttt{StopMeshRuntime}, \texttt{IsMeshOnline}, \texttt{IsDaemonConnected} \\
+\midrule
+\textbf{Groupes \& Salons} &
+Créer, charger, quitter ou supprimer un groupe ; créer ou rejoindre via lien ; modifier titre, salons, mot de passe ou icône WebP &
+\texttt{CreateGroupAsync}, \texttt{LoadSavedGroupsAsync}, \texttt{LeaveGroupFromVault}, \texttt{CreateInviteLink}, \texttt{JoinGroupByLinkAsync}, \texttt{UpdateGroupConfigAsync}, \texttt{TerminateGroupAsync} \\
+\midrule
+\textbf{Chat de salon} &
+Envoyer un message ; bloquer la saisie pendant le calcul Hashcash ou après avoir été silencé &
+\texttt{SendChannelMessageAsync}, \texttt{IsComposerBlocked}, \texttt{ComposerBlockChanged}, \texttt{SolveHashcashChallengeAsync} \\
+\midrule
+\textbf{Modération \& Rôles} &
+Accepter ou ignorer une demande d'entrée ; vérifier le rôle ; promouvoir ou rétrograder un modérateur &
+\texttt{GetPendingGroupJoinRequests}, \texttt{ApproveGroupJoinAsync}, \texttt{IgnoreGroupJoin}, \texttt{GetModerators}, \texttt{IsModerator}, \texttt{IsCurrentUserModerator}, \texttt{AddModeratorAsync}, \texttt{RemoveModeratorAsync} \\
+\midrule
+\textbf{Pairs de confiance} &
+Copier son lien, envoyer, accepter, rejeter ou retirer un pair de confiance ; restreindre les DM &
+\texttt{CreateTrustedPeerLink}, \texttt{SendTrustedPeerRequestByLinkAsync}, \texttt{SendTrustedPeerRequestAsync}, \texttt{AcceptTrustedPeerRequestAsync}, \texttt{RejectTrustedPeerRequestAsync}, \texttt{RemoveTrustedPeerAsync}, \texttt{SetRestrictDmsToTrustedPeersAsync} \\
+\midrule
+\textbf{Messages 1-à-1} &
+Envoyer un DM E2EE (QUIC ou repli DTN) et afficher l'état de frappe &
+\texttt{SendDirectMessageAsync}, \texttt{SendTypingIndicatorAsync} \\
+\midrule
+\textbf{Notifications} &
+Afficher les alertes de message ou de demande &
+\texttt{NotificationRaised}, \texttt{NotifyNewMessage}, \texttt{NotifyTrustedPeerRequest}, \texttt{NotifyGroupJoinRequest} \\
+\midrule
+\textbf{Budget connexions} &
+Basculer un groupe entre \texttt{Hot} et \texttt{Cold} &
+\texttt{SetGroupHotAsync}, \texttt{SetGroupCold}, \texttt{GetGroupState}, \texttt{GroupStateChanged} \\
+\midrule
+\textbf{Avatars} &
+Activer le cache et générer les identicons des pairs &
+\texttt{EnableAutoAvatars}, \texttt{Avatars.GetCachedAvatarPath}, \texttt{Avatars.EnsureAvatarInBackground}, \texttt{Avatars.AvatarReady} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Captures de l'interface Linux}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.47\linewidth]{2026-12-03_18-33-07.jpg}\hfill
+\includegraphics[width=0.47\linewidth]{2026-12-03_18-33-17.jpg}
+\caption{Sélection, déverrouillage et création de compte (\texttt{ListAccountsAsync}, \texttt{UnlockAccountAsync}, \texttt{CreateAccountAsync})}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.92\linewidth]{2026-12-03_18-33-36.jpg}
+\caption{Salon de groupe, barre d'icônes, membres et invitation (\texttt{SendChannelMessageAsync}, \texttt{CreateInviteLink})}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.92\linewidth]{2026-12-03_18-34-04.jpg}
+\caption{Accueil, messages 1-à-1 et pairs de confiance (\texttt{SendDirectMessageAsync}, \texttt{SetRestrictDmsToTrustedPeersAsync})}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.46\linewidth]{2026-12-03_18-34-24.jpg}\hfill
+\includegraphics[width=0.49\linewidth]{2026-12-03_18-34-35.jpg}
+\caption{Configuration de groupe avec icône WebP (\texttt{UpdateGroupConfigAsync}) et journal de gouvernance}
+\end{figure}
 
 \end{document}

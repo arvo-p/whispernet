@@ -169,6 +169,8 @@ public sealed class GroupGovernanceService
         string? newJoinPassword = null,
         bool clearJoinPassword = false,
         IReadOnlyList<GroupChannel>? newChannels = null,
+        string? newIconWebpBase64 = null,
+        bool clearIcon = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(ownerSession);
@@ -217,6 +219,7 @@ public sealed class GroupGovernanceService
                 JoinPasswordSaltBase64 = saltB64,
                 JoinPasswordVerifierBase64 = verifierB64,
                 Channels = newChannels ?? cur.Channels,
+                IconWebpBase64 = clearIcon ? null : (newIconWebpBase64 ?? cur.IconWebpBase64),
                 IssuedAtUtc = DateTimeOffset.UtcNow,
                 OwnerSignatureBase64 = string.Empty
             };

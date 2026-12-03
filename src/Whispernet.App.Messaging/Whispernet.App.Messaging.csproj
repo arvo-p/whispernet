@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Whispernet.Core\Whispernet.Core.csproj" />
+    <ProjectReference Include="..\Whispernet.Daemon.Client\Whispernet.Daemon.Client.csproj" />
     <ProjectReference Include="..\Whispernet.Transport.Iroh\Whispernet.Transport.Iroh.csproj" />
   </ItemGroup>
 

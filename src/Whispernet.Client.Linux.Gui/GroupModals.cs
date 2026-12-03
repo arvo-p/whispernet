@@ -684,6 +684,66 @@ public sealed partial class WhispernetGuiWindow
                     .Column(1)
             );
 
+        string? pendingIconWebpBase64 = null;
+        bool clearIcon = false;
+        bool hasExistingIcon = !string.IsNullOrWhiteSpace(gov.CurrentManifest.IconWebpBase64);
+        var iconStatusLabel = new Label()
+            .Text(hasExistingIcon ? "Custom 64×64 WebP icon set" : "Default white initial on hash color")
+            .FontSize(11)
+            .Foreground(ColTextMuted)
+            .CenterVertical();
+
+        var iconRow = new StackPanel()
+            .Horizontal()
+            .Spacing(8)
+            .Children(
+                new Button()
+                    .Content("Upload Image...")
+                    .Background(ColButtonGray)
+                    .Foreground(ColTextHeader)
+                    .FontSize(11)
+                    .CornerRadius(5)
+                    .Padding(10, 5)
+                    .OnClick(() =>
+                    {
+                        try
+                        {
+                            string? selected = FileDialog.OpenFile(new OpenFileDialogOptions
+                            {
+                                Title = "Select Group Icon (PNG, JPG, WebP, BMP)",
+                                Multiselect = false
+                            });
+                            if (!string.IsNullOrWhiteSpace(selected) && File.Exists(selected))
+                            {
+                                byte[] sourceBytes = File.ReadAllBytes(selected);
+                                byte[] webpBytes = GroupIconCodec.ConvertTo64x64Webp(sourceBytes);
+                                pendingIconWebpBase64 = Convert.ToBase64String(webpBytes);
+                                clearIcon = false;
+                                iconStatusLabel.Text($"Ready: {Path.GetFileName(selected)} ({webpBytes.Length} B WebP)");
+                                errLabel.Text(string.Empty);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            errLabel.Text($"Icon error: {ex.Message}");
+                        }
+                    }),
+                new Button()
+                    .Content("Clear Icon")
+                    .Background(ColButtonGray)
+                    .Foreground(ColTextBody)
+                    .FontSize(11)
+                    .CornerRadius(5)
+                    .Padding(10, 5)
+                    .OnClick(() =>
+                    {
+                        pendingIconWebpBase64 = null;
+                        clearIcon = true;
+                        iconStatusLabel.Text("Will revert to default initial badge");
+                    }),
+                iconStatusLabel
+            );
+
         var body = new StackPanel()
             .Vertical()
             .Spacing(10)
@@ -691,6 +751,8 @@ public sealed partial class WhispernetGuiWindow
                 new Label().Text($"Configuration — {gov.CurrentManifest.Title}").FontSize(18).Bold().Foreground(ColTextHeader),
                 new Label().Text("TITLE").FontSize(10).Bold().Foreground(ColTextMuted),
                 titleBox,
+                new Label().Text("GROUP ICON (64×64 WEBP)").FontSize(10).Bold().Foreground(ColTextMuted),
+                iconRow,
                 new Label().Text("NEW JOIN PASSWORD").FontSize(10).Bold().Foreground(ColTextMuted),
                 passBox,
                 new Label().Text("CHANNELS").FontSize(10).Bold().Foreground(ColTextMuted),
@@ -713,7 +775,14 @@ public sealed partial class WhispernetGuiWindow
                             .Bold()
                             .CornerRadius(6)
                             .Padding(12, 6)
-                            .OnClick(() => _ = SaveGroupConfigAsync(gov, titleBox.Text, passBox.Password, workingChannels.ToList(), errLabel)),
+                            .OnClick(() => _ = SaveGroupConfigAsync(
+                                gov,
+                                titleBox.Text,
+                                passBox.Password,
+                                workingChannels.ToList(),
+                                pendingIconWebpBase64,
+                                clearIcon,
+                                errLabel)),
                         new Button()
                             .Content("Cancel")
                             .Background(ColButtonGray)
@@ -817,6 +886,8 @@ public sealed partial class WhispernetGuiWindow
         string? newTitle,
         string? newPassword,
         IReadOnlyList<GroupChannel> newChannels,
+        string? newIconWebpBase64,
+        bool clearIcon,
         Label errLabel)
     {
         if (_activeSession is null)
@@ -838,7 +909,9 @@ public sealed partial class WhispernetGuiWindow
                 gov,
                 newTitle: titleToSet,
                 newJoinPassword: pwdToSet,
-                newChannels: newChannels).ConfigureAwait(false);
+                newChannels: newChannels,
+                newIconWebpBase64: newIconWebpBase64,
+                clearIcon: clearIcon).ConfigureAwait(false);
 
             RegisterGovernedGroup(gov);
             SetStatus($"Updated group config for '{gov.CurrentManifest.Title}' (v{gov.CurrentManifest.Version}).");

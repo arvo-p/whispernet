@@ -1,6 +1,14 @@
 using Whispernet.Core;
+using Whispernet.Daemon.Client;
+using Whispernet.Transport.Iroh;
 
 namespace Whispernet.App.Messaging;
+
+public sealed record MeshRuntimeHandle(
+    IMeshTransport Transport,
+    GroupMeshService MeshService,
+    DirectMessagingService? DmService,
+    bool IsDaemonConnected);
 
 /// <summary>
 /// Developer-trustedPeerly high-level facade bridging UI/collaborator code with Whispernet's
@@ -48,8 +56,16 @@ public sealed class WhispernetClientFacade
     }
 
     public AccountSession? CurrentSession => _session;
+    public IMeshTransport? CurrentTransport => _transport;
+    public GroupMeshService? MeshService => _meshService;
+    public DirectMessagingService? DmService => _dmService;
+    public bool IsMeshOnline => _transport is not null;
+    public bool IsDaemonConnected => _transport is DaemonMeshTransport;
     public ITrustedPeerDirectory TrustedPeers => _trustedPeerService;
     public AvatarCacheService Avatars { get; } = new();
+
+    private SqlitePeerCacheRepository? _peerCacheRepo;
+    private SqliteDirectMessageRepository? _dmRepo;
 
     public void EnableAutoAvatars(IAvatarGenerator generator, string cacheDirectory, int sizePx = 64)
     {
@@ -59,6 +75,114 @@ public sealed class WhispernetClientFacade
             Avatars.EnsureAvatarInBackground(AvatarKind.Peer, _session.Profile.AuthorId.Value);
         }
         EnsureTrustedPeerAvatars();
+    }
+
+    public async Task<MeshRuntimeHandle> StartMeshRuntimeAsync(
+        string rootDirectory,
+        Func<IReadOnlyList<GroupGovernanceState>> governedGroupsProvider,
+        Func<GroupId, IReadOnlyDictionary<string, string>>? memberDisplayNamesProvider = null,
+        string alpn = "/whispernet/direct/1",
+        bool forceStandalone = false,
+        Action<NodeId, NodeRole, DateTimeOffset>? onDaemonPeerSeen = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
+        ArgumentNullException.ThrowIfNull(governedGroupsProvider);
+
+        StopMeshRuntime();
+
+        if (_peerCacheRepo is null)
+        {
+            string cacheDbPath = WhispernetPaths.GetPeerCacheDbPath(rootDirectory);
+            _peerCacheRepo = new SqlitePeerCacheRepository(cacheDbPath);
+            await _peerCacheRepo.InitializeAsync(ct).ConfigureAwait(false);
+        }
+
+        IMeshTransport? transport = null;
+        if (!forceStandalone)
+        {
+            var daemonClient = new DaemonMeshTransport();
+            try
+            {
+                await daemonClient.ConnectAsync(ct).ConfigureAwait(false);
+                daemonClient.PeerSeen += seen =>
+                {
+                    onDaemonPeerSeen?.Invoke(seen.NodeId, seen.Role, seen.SeenAtUtc);
+                    _dmService?.RecordPeerActivity(null, seen.NodeId, seen.SeenAtUtc);
+                };
+                transport = daemonClient;
+                StatusChanged?.Invoke($"Connected to whispernetd (SelfId={daemonClient.SelfId.Value}).");
+            }
+            catch (Exception ex)
+            {
+                StatusChanged?.Invoke($"whispernetd not reachable ({ex.GetType().Name}); using in-process Iroh.");
+                daemonClient.Dispose();
+            }
+        }
+
+        if (transport is null)
+        {
+            string keyPath = _session is not null
+                ? Path.Combine(_session.AccountDirectory, "iroh_node.key")
+                : Path.Combine(rootDirectory, "iroh_node.key");
+            string secretKeyB32 = IrohEndpointAdapter.GenerateOrLoadSecretKeyBase32(keyPath);
+            transport = IrohEndpointAdapter.CreateAndBind(
+                alpn: alpn,
+                secretKeyBase32: secretKeyB32,
+                enableRelay: true,
+                onlineTimeoutMs: 3000);
+        }
+
+        var meshService = new GroupMeshService(transport, _peerCacheRepo);
+        if (memberDisplayNamesProvider is not null)
+        {
+            meshService.MemberDisplayNamesProvider = memberDisplayNamesProvider;
+        }
+
+        DirectMessagingService? dmService = null;
+        if (_session is not null)
+        {
+            string dmDbPath = WhispernetPaths.GetDirectMessagesDbPath(rootDirectory, _session.Profile.AuthorId);
+            _dmRepo = new SqliteDirectMessageRepository(dmDbPath);
+            await _dmRepo.InitializeAsync(ct).ConfigureAwait(false);
+            dmService = new DirectMessagingService(
+                _accountService,
+                _session,
+                transport,
+                meshService,
+                _dmRepo,
+                governedGroupsProvider);
+            await dmService.HydrateFromStorageAsync(ct).ConfigureAwait(false);
+            await dmService.ConsumeTestLoopbackInboxAsync(ct).ConfigureAwait(false);
+
+            if (transport is DaemonMeshTransport daemonClient)
+            {
+                IReadOnlyList<string> tags = dmService.ComputeExpectedBlindTags(DateTimeOffset.UtcNow);
+                if (tags.Count > 0)
+                {
+                    _ = daemonClient.RegisterWatchTagsAsync(_session.Profile.AuthorId, tags, ct);
+                }
+            }
+        }
+
+        AttachRuntime(_session, transport, meshService, dmService);
+        return new MeshRuntimeHandle(transport, meshService, dmService, transport is DaemonMeshTransport);
+    }
+
+    public void StopMeshRuntime()
+    {
+        if (_meshService is not null)
+        {
+            _meshService.GroupStateChanged -= OnMeshGroupStateChanged;
+            _meshService.RosterSyncReceived -= OnMeshRosterSyncReceived;
+        }
+
+        _dmService?.Dispose();
+        _dmService = null;
+        _dmRepo = null;
+        _meshService = null;
+        _transport?.Dispose();
+        _transport = null;
     }
 
     private void EnsureTrustedPeerAvatars()
@@ -103,6 +227,114 @@ public sealed class WhispernetClientFacade
         EnsureTrustedPeerAvatars();
     }
 
+    public async Task<MeshRuntimeHandle> StartMeshRuntimeAsync(
+        string rootDirectory,
+        Func<IReadOnlyList<GroupGovernanceState>> governedGroupsProvider,
+        Func<GroupId, IReadOnlyDictionary<string, string>>? memberDisplayNamesProvider = null,
+        string alpn = "/whispernet/direct/1",
+        bool forceStandalone = false,
+        Action<NodeId, NodeRole, DateTimeOffset>? onDaemonPeerSeen = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
+        ArgumentNullException.ThrowIfNull(governedGroupsProvider);
+
+        StopMeshRuntime();
+
+        if (_peerCacheRepo is null)
+        {
+            string cacheDbPath = WhispernetPaths.GetPeerCacheDbPath(rootDirectory);
+            _peerCacheRepo = new SqlitePeerCacheRepository(cacheDbPath);
+            await _peerCacheRepo.InitializeAsync(ct).ConfigureAwait(false);
+        }
+
+        IMeshTransport? transport = null;
+        if (!forceStandalone)
+        {
+            var daemonClient = new DaemonMeshTransport();
+            try
+            {
+                await daemonClient.ConnectAsync(ct).ConfigureAwait(false);
+                daemonClient.PeerSeen += seen =>
+                {
+                    onDaemonPeerSeen?.Invoke(seen.NodeId, seen.Role, seen.SeenAtUtc);
+                    _dmService?.RecordPeerActivity(null, seen.NodeId, seen.SeenAtUtc);
+                };
+                transport = daemonClient;
+                StatusChanged?.Invoke($"Connected to whispernetd (SelfId={daemonClient.SelfId.Value}).");
+            }
+            catch (Exception ex)
+            {
+                StatusChanged?.Invoke($"whispernetd not reachable ({ex.GetType().Name}); using in-process Iroh.");
+                daemonClient.Dispose();
+            }
+        }
+
+        if (transport is null)
+        {
+            string keyPath = _session is not null
+                ? Path.Combine(_session.AccountDirectory, "iroh_node.key")
+                : Path.Combine(rootDirectory, "iroh_node.key");
+            string secretKeyB32 = IrohEndpointAdapter.GenerateOrLoadSecretKeyBase32(keyPath);
+            transport = IrohEndpointAdapter.CreateAndBind(
+                alpn: alpn,
+                secretKeyBase32: secretKeyB32,
+                enableRelay: true,
+                onlineTimeoutMs: 3000);
+        }
+
+        var meshService = new GroupMeshService(transport, _peerCacheRepo);
+        if (memberDisplayNamesProvider is not null)
+        {
+            meshService.MemberDisplayNamesProvider = memberDisplayNamesProvider;
+        }
+
+        DirectMessagingService? dmService = null;
+        if (_session is not null)
+        {
+            string dmDbPath = WhispernetPaths.GetDirectMessagesDbPath(rootDirectory, _session.Profile.AuthorId);
+            _dmRepo = new SqliteDirectMessageRepository(dmDbPath);
+            await _dmRepo.InitializeAsync(ct).ConfigureAwait(false);
+            dmService = new DirectMessagingService(
+                _accountService,
+                _session,
+                transport,
+                meshService,
+                _dmRepo,
+                governedGroupsProvider);
+            await dmService.HydrateFromStorageAsync(ct).ConfigureAwait(false);
+            await dmService.ConsumeTestLoopbackInboxAsync(ct).ConfigureAwait(false);
+
+            if (transport is DaemonMeshTransport daemonClient)
+            {
+                IReadOnlyList<string> tags = dmService.ComputeExpectedBlindTags(DateTimeOffset.UtcNow);
+                if (tags.Count > 0)
+                {
+                    _ = daemonClient.RegisterWatchTagsAsync(_session.Profile.AuthorId, tags, ct);
+                }
+            }
+        }
+
+        AttachRuntime(_session, transport, meshService, dmService);
+        return new MeshRuntimeHandle(transport, meshService, dmService, transport is DaemonMeshTransport);
+    }
+
+    public void StopMeshRuntime()
+    {
+        if (_meshService is not null)
+        {
+            _meshService.GroupStateChanged -= OnMeshGroupStateChanged;
+            _meshService.RosterSyncReceived -= OnMeshRosterSyncReceived;
+        }
+
+        _dmService?.Dispose();
+        _dmService = null;
+        _dmRepo = null;
+        _meshService = null;
+        _transport?.Dispose();
+        _transport = null;
+    }
+
     private void OnMeshGroupStateChanged(GroupId groupId, GroupActivityState state)
         => GroupStateChanged?.Invoke(groupId, state);
 
@@ -112,7 +344,6 @@ public sealed class WhispernetClientFacade
         {
             return;
         }
-        Avatars.EnsureAvatarInBackground(AvatarKind.Group, payload.Manifest.GroupId.Value);
         foreach (AuthorId modId in payload.Manifest.ModeratorPublicKeysSpkiBase64.Keys)
         {
             Avatars.EnsureAvatarInBackground(AvatarKind.Peer, modId.Value);
@@ -253,7 +484,6 @@ public sealed class WhispernetClientFacade
         {
             foreach (GroupGovernanceState g in groups)
             {
-                Avatars.EnsureAvatarInBackground(AvatarKind.Group, g.GroupId.Value);
                 foreach (AuthorId memberId in g.MemberStates.Keys)
                 {
                     Avatars.EnsureAvatarInBackground(AvatarKind.Peer, memberId.Value);
@@ -301,7 +531,6 @@ public sealed class WhispernetClientFacade
         }
         _meshService?.RegisterGroup(gov);
         _dmService?.RegisterContactsFromGroup(gov);
-        Avatars.EnsureAvatarInBackground(AvatarKind.Group, gov.GroupId.Value);
         StatusChanged?.Invoke($"Created group '{gov.CurrentManifest.Title}'.");
         return gov;
     }
@@ -329,7 +558,15 @@ public sealed class WhispernetClientFacade
         StatusChanged?.Invoke($"Sent join request for '{parsed.Title}'.");
     }
 
-    public async Task<GroupManifest> UpdateGroupConfigAsync( GroupGovernanceState group, string? newTitle = null, string? newJoinPassword = null, IReadOnlyList<GroupChannel>? newChannels = null, CancellationToken ct = default){
+    public async Task<GroupManifest> UpdateGroupConfigAsync(
+        GroupGovernanceState group,
+        string? newTitle = null,
+        string? newJoinPassword = null,
+        IReadOnlyList<GroupChannel>? newChannels = null,
+        string? newIconWebpBase64 = null,
+        bool clearIcon = false,
+        CancellationToken ct = default)
+    {
         ArgumentNullException.ThrowIfNull(group);
         AccountSession session = RequireSession();
         GroupManifest updated = await _govService.UpdateGroupManifestAsync(
@@ -338,6 +575,8 @@ public sealed class WhispernetClientFacade
             newTitle: newTitle,
             newJoinPassword: newJoinPassword,
             newChannels: newChannels,
+            newIconWebpBase64: newIconWebpBase64,
+            clearIcon: clearIcon,
             cancellationToken: ct).ConfigureAwait(false);
         if (_meshService is not null){
             _meshService.RegisterGroup(group);

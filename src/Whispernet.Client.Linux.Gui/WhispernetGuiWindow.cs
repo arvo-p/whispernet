@@ -256,6 +256,18 @@ public sealed partial class WhispernetGuiWindow
     private DateTimeOffset _lastTestLoopbackPollUtc = DateTimeOffset.MinValue;
     private readonly Dictionary<string, IImageSource> _avatarImageCache = new(StringComparer.Ordinal);
 
+    private static readonly Color[] GroupInitialDarkPalette =
+    [
+        Color.FromRgb(0x1e, 0x3a, 0x5f),
+        Color.FromRgb(0x14, 0x45, 0x3d),
+        Color.FromRgb(0x2e, 0x25, 0x59),
+        Color.FromRgb(0x4a, 0x20, 0x40),
+        Color.FromRgb(0x4c, 0x26, 0x1d),
+        Color.FromRgb(0x16, 0x42, 0x4a),
+        Color.FromRgb(0x33, 0x3d, 0x1e),
+        Color.FromRgb(0x23, 0x27, 0x2e)
+    ];
+
     public WhispernetGuiWindow(string effectiveRoot, IAccountService accountService)
     {
         _effectiveRoot = effectiveRoot;
@@ -265,7 +277,7 @@ public sealed partial class WhispernetGuiWindow
         _trustedPeerService = new TrustedpeerService(accountService);
         _facade = new WhispernetClientFacade(accountService, _govService, _chatEventService, _trustedPeerService);
         _facade.Avatars.AvatarReady += (_, _) => _uiDirty = true;
-        _facade.EnableAutoAvatars(new DiceBearAvatarGenerator(), effectiveRoot, 64);
+        _facade.EnableAutoAvatars(new JdenticonAvatarGenerator(), effectiveRoot, 64);
         _facade.NotificationRaised += notif =>
         {
             AddLog(GuiLogTheme.Group, $"[NOTIFY] {notif.Title}: {notif.Body}");
@@ -570,10 +582,13 @@ public sealed partial class WhispernetGuiWindow
                 menu.Separator();
                 menu.Item("Leave", CmdGroupLeave, capturedGov);
 
+                Color groupBg = PickGroupHashColor(gid);
                 var btn = new Button()
                     .Size(48, 48)
-                    .Background(isSelected ? ColBlurple : ColChatBg)
+                    .Background(groupBg)
                     .Foreground(ColTextHeader)
+                    .BorderBrush(isSelected ? ColBlurple : groupBg)
+                    .BorderThickness(isSelected ? 2 : 0)
                     .FontSize(14)
                     .Bold()
                     .CornerRadius(isSelected ? 14 : 24)
@@ -581,12 +596,15 @@ public sealed partial class WhispernetGuiWindow
                     .ContextMenu(menu)
                     .OnClick(() => SwitchActiveGroup(gid, title));
 
-                if (TryGetAvatarImage(AvatarKind.Group, gid) is { } groupAvatar)
+                if (TryGetManifestGroupIcon(g.CurrentManifest) is { } groupAvatar)
                 {
                     btn.Padding(0)
                        .Content(
                            new Border()
                                .Size(48, 48)
+                               .Background(groupBg)
+                               .BorderBrush(isSelected ? ColBlurple : groupBg)
+                               .BorderThickness(isSelected ? 2 : 0)
                                .CornerRadius(isSelected ? 14 : 24)
                                .ClipToBounds(true)
                                .Child(new Image().Source(groupAvatar).Size(48, 48))
@@ -633,7 +651,11 @@ public sealed partial class WhispernetGuiWindow
                 !string.Equals(_userBarAvatarRenderedId, session.Profile.AuthorId.Value, StringComparison.Ordinal) &&
                 TryGetAvatarImage(AvatarKind.Peer, session.Profile.AuthorId.Value) is { } selfAvatar)
             {
-                _userBarAvatarHost.Child(new Image().Source(selfAvatar).Size(34, 34));
+                _userBarAvatarHost
+                    .Background(ColServerRail)
+                    .BorderBrush(ColDivider)
+                    .BorderThickness(1)
+                    .Child(new Image().Source(selfAvatar).Size(32, 32).Center());
                 _userBarAvatarRenderedId = session.Profile.AuthorId.Value;
             }
         }
@@ -642,6 +664,7 @@ public sealed partial class WhispernetGuiWindow
             _userBarNameLabel?.Text("Locked");
             _userBarSubLabel?.Text("No active session");
             _userBarAvatarRenderedId = null;
+            _userBarAvatarHost?.Background(ColBlurple).BorderThickness(0);
         }
 
         if (meshOnline && selfNodeId is not null)
@@ -870,6 +893,72 @@ public sealed partial class WhispernetGuiWindow
         }
     }
 
+    private static Color PickGroupHashColor(string groupId)
+    {
+        if (string.IsNullOrWhiteSpace(groupId))
+        {
+            return GroupInitialDarkPalette[0];
+        }
+
+        byte[] hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(groupId));
+        return GroupInitialDarkPalette[hash[0] % GroupInitialDarkPalette.Length];
+    }
+
+    private IImageSource? TryGetManifestGroupIcon(GroupManifest manifest)
+    {
+        string gid = manifest.GroupId.Value;
+        string baseKey = AvatarCacheService.BuildCacheKey(AvatarKind.Group, gid);
+
+        if (string.IsNullOrWhiteSpace(manifest.IconWebpBase64))
+        {
+            return null;
+        }
+
+        string versionKey = $"{baseKey}_v{manifest.Version}";
+        lock (_avatarImageCache)
+        {
+            if (_avatarImageCache.TryGetValue(versionKey, out IImageSource? cached))
+            {
+                return cached;
+            }
+        }
+
+        try
+        {
+            string avatarsDir = Path.Combine(_effectiveRoot, "avatars");
+            Directory.CreateDirectory(avatarsDir);
+            string jpgPath = Path.Combine(avatarsDir, versionKey + ".jpg");
+
+            if (!File.Exists(jpgPath))
+            {
+                byte[] webpBytes = Convert.FromBase64String(manifest.IconWebpBase64);
+                byte[] jpgBytes = GroupIconCodec.ConvertWebpToJpeg(webpBytes);
+                string tempPath = Path.Combine(avatarsDir, $"{versionKey}.{Guid.NewGuid():N}.tmp");
+                File.WriteAllBytes(tempPath, jpgBytes);
+                File.Move(tempPath, jpgPath, overwrite: true);
+
+                foreach (string oldFile in Directory.EnumerateFiles(avatarsDir, $"{baseKey}_v*.jpg"))
+                {
+                    if (!oldFile.Equals(jpgPath, StringComparison.Ordinal))
+                    {
+                        try { File.Delete(oldFile); } catch { }
+                    }
+                }
+            }
+
+            IImageSource src = ImageSource.FromFile(jpgPath);
+            lock (_avatarImageCache)
+            {
+                _avatarImageCache[versionKey] = src;
+            }
+            return src;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private Border BuildCircularAvatarBadge(
         AvatarKind kind,
         string? entityId,
@@ -887,8 +976,11 @@ public sealed partial class WhispernetGuiWindow
             return new Border()
                 .Size(sizePx, sizePx)
                 .CornerRadius(sizePx / 2.0)
+                .Background(ColServerRail)
+                .BorderBrush(ColDivider)
+                .BorderThickness(1)
                 .ClipToBounds(true)
-                .Child(new Image().Source(avatar).Size(sizePx, sizePx));
+                .Child(new Image().Source(avatar).Size(sizePx - 2, sizePx - 2).Center());
         }
 
         return new Border()
@@ -924,7 +1016,15 @@ public sealed partial class WhispernetGuiWindow
             .Horizontal()
             .Spacing(8)
             .Children(
-                new Image().Source(avatar).Size(22, 22).CenterVertical(),
+                new Border()
+                    .Size(22, 22)
+                    .CornerRadius(11)
+                    .Background(ColServerRail)
+                    .BorderBrush(ColDivider)
+                    .BorderThickness(1)
+                    .ClipToBounds(true)
+                    .Child(new Image().Source(avatar).Size(20, 20).Center())
+                    .CenterVertical(),
                 label
             );
     }

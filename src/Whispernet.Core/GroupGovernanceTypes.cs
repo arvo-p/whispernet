@@ -42,7 +42,8 @@ public sealed record GroupManifest(
     string OwnerSignatureBase64,
     ulong CheckpointLamportClock = 0,
     IReadOnlyDictionary<AuthorId, MemberStatus>? CheckpointMemberStates = null,
-    IReadOnlyList<GroupChannel>? Channels = null)
+    IReadOnlyList<GroupChannel>? Channels = null,
+    string? IconWebpBase64 = null)
 {
     /// <summary>
     /// Retourne la liste effective des canaux du groupe (contenant au minimum <c>#general</c> par défaut).
@@ -132,6 +133,11 @@ public sealed record GroupManifest(
                 WriteLengthPrefixedString(bw, ch.Name);
                 bw.Write(ch.CreatedAtUtc.UtcTicks);
             }
+        }
+
+        if (IconWebpBase64 is not null)
+        {
+            WriteLengthPrefixedString(bw, IconWebpBase64);
         }
 
         bw.Flush();

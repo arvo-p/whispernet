@@ -10,8 +10,8 @@
   <ItemGroup>
     <PackageReference Include="Aprillz.MewUI" Version="0.22.1" />
     <PackageReference Include="Aprillz.MewUI.Svg" Version="0.22.1" />
-    <PackageReference Include="DiceBear.Core" Version="11.1.0" />
-    <PackageReference Include="DiceBear.Styles" Version="11.1.0" />
+    <PackageReference Include="Jdenticon-net" Version="3.1.2" />
+    <PackageReference Include="Sdcb.SimdCodecs" Version="2.1.0" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,329 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\renewcommand{\contentsname}{Table des matières}
+
+\definecolor{codebg}{HTML}{F6F8FA}
+\definecolor{codeframe}{HTML}{D0D7DE}
+\definecolor{keywordcol}{HTML}{0550AE}
+\definecolor{commentcol}{HTML}{6E7781}
+\definecolor{stringcol}{HTML}{0A3069}
+
+\lstdefinelanguage{CSharp}{
+  morekeywords={abstract,as,async,await,bool,break,byte,case,catch,char,checked,class,const,continue,decimal,default,delegate,do,double,else,enum,event,explicit,extern,false,finally,fixed,float,for,foreach,goto,if,implicit,in,int,interface,internal,is,lock,long,namespace,new,null,object,operator,out,override,params,private,protected,public,readonly,record,ref,return,sbyte,sealed,short,sizeof,stackalloc,static,string,struct,switch,this,throw,true,try,typeof,uint,ulong,unchecked,unsafe,ushort,using,var,virtual,void,volatile,while},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]"
+}
+
+\lstset{
+  language=CSharp,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{keywordcol}\bfseries,
+  commentstyle=\color{commentcol}\itshape,
+  stringstyle=\color{stringcol},
+  breaklines=true,
+  showstringspaces=false,
+  tabsize=4,
+  aboveskip=6pt,
+  belowskip=8pt
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=keywordcol,
+  urlcolor=keywordcol
+}
+
+\title{\textbf{Whispernet --- Manuel des Fonctions de Façade GUI $\leftrightarrow$ Réseau}\\
+\large \texttt{WhispernetClientFacade} (\texttt{Whispernet.App.Messaging})}
+\author{Documentation technique}
+\date{}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+\section*{Introduction}
+\texttt{WhispernetClientFacade} (\texttt{src/Whispernet.App.Messaging/WhispernetClientFacade.cs}, avec les helpers \texttt{WhispernetNotifications.cs}) fournit une interface haut niveau simple pour le développement des interfaces graphiques (Linux GUI et Windows WPF), sans manipuler directement les flux QUIC Iroh, les DAG causaux, les CRDT, les tags aveugles DTN ou SQLite.
+
+% ==============================================================================
+\section{Initialisation \& Attachement du Runtime}
+Cette section permet d'instancier la façade avec les services applicatifs locaux puis de lier la session déverrouillée et les services réseau actifs.
+
+\subsection*{API}
+\begin{itemize}
+  \item \texttt{new WhispernetClientFacade(accountService, govService, chatEventService, trustedPeerService)} : instancie la façade.
+  \item \texttt{void AttachRuntime(AccountSession? session, IMeshTransport? transport, GroupMeshService? meshService, DirectMessagingService? dmService)} : lie la session déverrouillée et les services réseau actifs (ou détache avec \texttt{null}).
+  \item Propriétés : \texttt{CurrentSession} (\texttt{AccountSession?}), \texttt{TrustedPeers} (\texttt{ITrustedPeerDirectory}).
+\end{itemize}
+
+\subsection*{Paramètres du constructeur et de \texttt{AttachRuntime}}
+\begin{itemize}
+  \item \texttt{accountService} (\texttt{IAccountService}) : création, chiffrement et déverrouillage des identités locales (ECDSA P-256).
+  \item \texttt{govService} (\texttt{GroupGovernanceService}) : groupes gouvernés, manifestes signés, invitations et modération.
+  \item \texttt{chatEventService} (\texttt{ChatEventService}) : création, signature et vérification des messages dans le DAG causal.
+  \item \texttt{trustedPeerService} (\texttt{TrustedpeerService}) : liste des pairs de confiance, demandes et maillage organique.
+  \item \texttt{session}, \texttt{transport}, \texttt{meshService}, \texttt{dmService} : session active, transport P2P (démon ou Iroh), routeur de groupes et service de DM chiffrés E2EE.
+\end{itemize}
+
+\subsection*{Exemple}
+\begin{lstlisting}
+IAccountService accountService = new AccountService();
+var chatEventService = new ChatEventService(accountService);
+var govService = new GroupGovernanceService(accountService);
+var trustedPeerService = new TrustedpeerService(accountService);
+
+var facade = new WhispernetClientFacade(
+    accountService, govService, chatEventService, trustedPeerService);
+
+facade.NotificationRaised += n => Console.WriteLine($"{n.Title}: {n.Body}");
+facade.ComposerBlockChanged += (blocked, bits) => { /* bloquer/debloquer UI */ };
+
+AccountSession session = await facade.UnlockAccountAsync(authorId, password);
+// Demarrage complet du transport + mesh + DM via la facade :
+await facade.StartMeshRuntimeAsync(dataRoot, () => loadedGroups);
+\end{lstlisting}
+
+% ==============================================================================
+\section{Gestion des Comptes}
+Fonctions pour lister, créer, déverrouiller et verrouiller les identités locales (clés ECDSA P-256).
+
+\subsection*{API}
+\begin{itemize}
+  \item \texttt{Task<IReadOnlyList<AccountProfile>> ListAccountsAsync(CancellationToken ct = default)} : liste les comptes locaux sur disque.
+  \item \texttt{Task<AccountProfile> CreateAccountAsync(string username, string? password = null, CancellationToken ct = default)} : crée un nouveau compte (optionnellement protégé par mot de passe).
+  \item \texttt{Task<AccountSession> UnlockAccountAsync(AuthorId authorId, string? password = null, CancellationToken ct = default)} : déverrouille un compte, charge le graphe de confiance et définit \texttt{CurrentSession}.
+  \item \texttt{void LockAccount()} : efface la session active et les références runtime.
+\end{itemize}
+
+\subsection*{Exemple}
+\begin{lstlisting}
+IReadOnlyList<AccountProfile> accounts = await facade.ListAccountsAsync();
+AccountProfile created = await facade.CreateAccountAsync("Alice", "secret123");
+AccountSession session = await facade.UnlockAccountAsync(created.AuthorId, "secret123");
+// ... a la deconnexion :
+facade.LockAccount();
+\end{lstlisting}
+
+% ==============================================================================
+\section{Groupes, Salons \& Modération}
+Création, chargement, invitations, messages dans le DAG causal, gouvernance et gestion des modérateurs.
+
+\subsection*{API}
+\begin{itemize}
+  \item \texttt{Task<IReadOnlyList<GroupGovernanceState>> LoadSavedGroupsAsync(CancellationToken ct = default)} : charge les groupes sauvegardés dans le coffre.
+  \item \texttt{void LeaveGroupFromVault(GroupId groupId)} : supprime un groupe du coffre local.
+  \item \texttt{IReadOnlyList<JoinApprovalRequest> GetPendingGroupJoinRequests(GroupId groupId)} : retourne les demandes d'adhésion en attente.
+  \item \texttt{Task<GroupGovernanceState> CreateGroupAsync(string title, string? joinPassword = null, IReadOnlyList<string>? initialChannels = null, CancellationToken ct = default)} : crée un groupe, signe son manifeste et l'enregistre sur le maillage.
+  \item \texttt{string CreateInviteLink(GroupGovernanceState group, bool preApprove = false, AuthorId? targetAuthorId = null, TimeSpan? preApprovalTtl = null)} : génère un lien \texttt{whispernet://invite/...} (avec pré-approbation optionnelle).
+  \item \texttt{Task JoinGroupByLinkAsync(string inviteLink, string? joinPassword = null, CancellationToken ct = default)} : analyse un lien d'invitation et envoie une \texttt{JoinApprovalRequest}.
+  \item \texttt{Task<GroupManifest> UpdateGroupConfigAsync(GroupGovernanceState group, string? newTitle = null, string? newJoinPassword = null, IReadOnlyList<GroupChannel>? newChannels = null, string? newIconWebpBase64 = null, bool clearIcon = false, CancellationToken ct = default)} : publie une nouvelle version signée du manifeste (titre, mot de passe, salons, icône).
+  \item \texttt{Task<GroupManifest> TerminateGroupAsync(GroupGovernanceState group, CancellationToken ct = default)} : termine définitivement un groupe.
+  \item \texttt{Task<ChatEvent> SendChannelMessageAsync(GroupGovernanceState group, ChannelId channelId, ChatRoomDagState channelDag, string messageText, CancellationToken ct = default)} : signe un \texttt{ChatEvent} dans le DAG causal et le diffuse.
+  \item \texttt{Task<ModerationAction> ApproveGroupJoinAsync(GroupGovernanceState group, AuthorId requesterId, CancellationToken ct = default)} : admet un utilisateur en attente.
+  \item \texttt{bool IgnoreGroupJoin(GroupId groupId, AuthorId requesterId)} : ignore une demande d'adhésion locale.
+  \item \texttt{IReadOnlyDictionary<AuthorId, string> GetModerators(GroupGovernanceState group)} : retourne les modérateurs actifs (\texttt{AuthorId -> SPKI Base64}).
+  \item \texttt{bool IsModerator(GroupGovernanceState group, AuthorId authorId)} et \texttt{bool IsCurrentUserModerator(GroupGovernanceState group)} : vérifie le statut de modérateur.
+  \item \texttt{Task<ModerationAction> AddModeratorAsync(...)} / \texttt{Task<ModerationAction> RemoveModeratorAsync(...)} : promeut ou rétrograde un modérateur (signé par le propriétaire du groupe).
+\end{itemize}
+
+\subsection*{Exemple}
+\begin{lstlisting}
+GroupGovernanceState gov = await facade.CreateGroupAsync(
+    "Projet P2P", initialChannels: new[] { "general", "dev" });
+
+string invite = facade.CreateInviteLink(gov, preApprove: true);
+
+if (facade.IsCurrentUserModerator(gov))
+{
+    await facade.ApproveGroupJoinAsync(gov, requesterId);
+}
+
+ChannelId chId = gov.CurrentManifest.GetEffectiveChannels()[0].ChannelId;
+await facade.SendChannelMessageAsync(gov, chId, roomDag, "Bonjour a tous !");
+\end{lstlisting}
+
+% ==============================================================================
+\section{Pairs de Confiance \& Messages Directs (DM)}
+Gestion des demandes d'amitié/confiance et envoi de messages 1-à-1 chiffrés de bout en bout (ECDH P-256 + AES-GCM) avec repli DTN automatique.
+
+\subsection*{API}
+\begin{itemize}
+  \item \texttt{string CreateTrustedPeerLink()} : génère votre lien partageable \texttt{whispernet://trustedpeer/...}.
+  \item \texttt{Task<TrustedPeerEntry> SendTrustedPeerRequestByLinkAsync(string trustedPeerLink, CancellationToken ct = default)} : envoie une demande de confiance à partir d'un lien.
+  \item \texttt{Task<TrustedPeerEntry> SendTrustedPeerRequestAsync(AuthorId recipientAuthorId, string recipientPublicKeySpkiBase64, string recipientDisplayName, NodeId? recipientNodeId = null, CancellationToken ct = default)} : envoie une demande directement (ex. depuis un profil de groupe).
+  \item \texttt{Task<TrustedPeerEntry> AcceptTrustedPeerRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)} : accepte une demande et enregistre le contact E2EE.
+  \item \texttt{Task<TrustedPeerEntry> RejectTrustedPeerRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)} : rejette une demande.
+  \item \texttt{Task RemoveTrustedPeerAsync(AuthorId peerAuthorId, CancellationToken ct = default)} : supprime un pair de confiance.
+  \item \texttt{Task SetRestrictDmsToTrustedPeersAsync(bool restrictToTrustedPeers, CancellationToken ct = default)} : restreint ou non les DM aux pairs de confiance.
+  \item \texttt{Task<DirectMessageRecord> SendDirectMessageAsync(AuthorId recipientAuthorId, string content, string? recipientSpkiBase64 = null, NodeId? recipientNodeId = null, CancellationToken ct = default)} : envoie un DM E2EE (ou le met en file DTN si hors ligne).
+  \item \texttt{Task SendTypingIndicatorAsync(AuthorId recipientAuthorId, bool isTyping, CancellationToken ct = default)} : envoie l'indicateur de saisie.
+\end{itemize}
+
+\subsection*{Exemple}
+\begin{lstlisting}
+string myTrustLink = facade.CreateTrustedPeerLink();
+await facade.AcceptTrustedPeerRequestAsync(peerId);
+DirectMessageRecord dm = await facade.SendDirectMessageAsync(peerId, "Salut !");
+// dm.Status vaut Delivered, QueuedViaRelay ou WaitingForPeer
+\end{lstlisting}
+
+% ==============================================================================
+\section{Notifications \& Événements}
+Événements et déclencheurs pour notifier l'utilisateur lors d'un nouveau message en tête d'historique ou d'une nouvelle demande.
+
+\subsection*{API}
+\begin{itemize}
+  \item \texttt{event Action<WhispernetNotification>? NotificationRaised} et \texttt{event Action<string>? StatusChanged}.
+  \item \texttt{WhispernetNotification NotifyNewMessage(string senderName, string messagePreview, string? groupId = null, string? channelId = null, AuthorId? dmPeerId = null)} : émet une notification \texttt{NewMessage}. \emph{Note :} utiliser \texttt{NotificationEvaluator.IsHeadMessageInsertion(...)} / \texttt{IsHeadDirectMessage(...)} afin d'ignorer l'historique ancien lors des resynchronisations.
+  \item \texttt{WhispernetNotification NotifyTrustedPeerRequest(AuthorId senderId, string senderName)} : émet \texttt{TrustedPeerRequest}.
+  \item \texttt{WhispernetNotification NotifyGroupJoinRequest(GroupId groupId, string groupTitle, AuthorId requesterId, string requesterName)} : émet \texttt{GroupJoinRequest}.
+\end{itemize}
+
+\subsection*{Exemple}
+\begin{lstlisting}
+if (NotificationEvaluator.IsHeadDirectMessage(thread, incomingDm))
+{
+    facade.NotifyNewMessage(peerName, incomingDm.Content, dmPeerId: incomingDm.PeerAuthorId);
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Anti-Spam Hashcash \& Blocage du Champ Texte}
+Permet de résoudre une preuve de travail (PoW) Hashcash en arrière-plan tout en désactivant temporairement la zone de saisie.
+
+\subsection*{API}
+\begin{itemize}
+  \item \texttt{bool IsComposerBlocked} et \texttt{int? ActiveHashcashDifficultyBits} : état et difficulté du PoW en cours.
+  \item \texttt{event Action<bool, int?>? ComposerBlockChanged} : notifie l'UI pour verrouiller/déverrouiller le champ texte.
+  \item \texttt{Task<HashcashStamp> SolveHashcashChallengeAsync(string contextBindingHex, int requiredBits, CancellationToken ct = default)} : résout le défi Hashcash sur un thread secondaire.
+  \item \texttt{IReadOnlyDictionary<(string PeerKey, TrafficClass Class), PeerTrafficWindow> GetPeerTrafficStats()} : statistiques de débit et pénalités par pair.
+\end{itemize}
+
+\subsection*{Exemple}
+\begin{lstlisting}
+facade.ComposerBlockChanged += (blocked, bits) =>
+{
+    sendButton.IsEnabled = !blocked;
+    statusLabel.Text = blocked ? $"Calcul Hashcash ({bits} bits)..." : "Pret";
+};
+\end{lstlisting}
+
+% ==============================================================================
+\section{Contrôle de Saturation Hot / Cold des Groupes}
+Évite la saturation des connexions lorsque l'utilisateur appartient à de nombreux groupes (seuil par défaut : 10 groupes \texttt{Hot} ; les groupes \texttt{Cold} conservent 2 connexions pour le réveil).
+
+\subsection*{API}
+\begin{itemize}
+  \item \texttt{event Action<GroupId, GroupActivityState>? GroupStateChanged} : déclenché lors d'une transition \texttt{Hot}/\texttt{Cold}.
+  \item \texttt{GroupActivityState GetGroupState(GroupId groupId)} et \texttt{IReadOnlyDictionary<GroupId, GroupActivityState> GetAllGroupStates()}.
+  \item \texttt{Task<GroupActivityState> SetGroupHotAsync(GroupId groupId, IEnumerable<ChatRoomDagState>? channelDags = null, CancellationToken ct = default)} : passe un groupe en \texttt{Hot} et refroidit les groupes LRU excédentaires.
+  \item \texttt{void SetGroupCold(GroupId groupId)} : passe un groupe en \texttt{Cold}.
+\end{itemize}
+
+\subsection*{Exemple}
+\begin{lstlisting}
+await facade.SetGroupHotAsync(selectedGroup.GroupId, groupDags);
+\end{lstlisting}
+
+% ==============================================================================
+\section{Avatars Auto-Générés (Opt-In / Cache)}
+Désactivés par défaut dans \texttt{Whispernet.App.Messaging}, les avatars sont activés par l'UI via \texttt{EnableAutoAvatars(...)}. Ils sont générés localement à partir du hash des pairs et mis en cache sous \texttt{<cacheDirectory>/avatars/}.
+
+\subsection*{Note de rendu par plateforme}
+\begin{itemize}
+  \item \textbf{Windows (\texttt{Whispernet.Client.Wpf})} : utilise \texttt{Jdenticon-net} \texttt{SaveAsPng(...)} directement pour les avatars de pairs (aucun SkiaSharp/Svg.Skia requis) et \texttt{GroupIconCodec} (\texttt{Sdcb.SimdCodecs}) pour les icônes de groupes.
+  \item \textbf{Linux (\texttt{Whispernet.Client.Linux.Gui})} : utilise \texttt{Aprillz.MewUI.Svg} (\texttt{SvgImageSource}) pour les SVG Jdenticon des pairs et \texttt{GroupIconCodec} (\texttt{Sdcb.SimdCodecs}) pour les icônes de groupes.
+  \item \textbf{Style pair recommandé} : \texttt{Jdenticon-net} (\texttt{IdenticonStyle} avec \texttt{BackColor=\#5d400a18}, \texttt{ColorLightness=[0.26..1.00]}, \texttt{GrayscaleLightness=[0.18..0.75]}, \texttt{ColorSaturation=0.33}, \texttt{GrayscaleSaturation=0.52}, \texttt{Padding=0.14}).
+\end{itemize}
+
+\subsection*{API}
+\begin{itemize}
+  \item \texttt{AvatarCacheService Avatars} : accès au service de cache sur la façade.
+  \item \texttt{void EnableAutoAvatars(IAvatarGenerator generator, string cacheDirectory, int sizePx = 64)} : active la génération et met en file le profil courant et les pairs de confiance.
+  \item \texttt{bool Avatars.IsEnabled}, \texttt{event Action<AvatarKind, string>? Avatars.AvatarReady}.
+  \item \texttt{string? Avatars.GetCachedAvatarPath(AvatarKind kind, string entityId)}.
+  \item \texttt{void Avatars.EnsureAvatarInBackground(AvatarKind kind, string entityId)} et \texttt{Task<string?> Avatars.EnsureAvatarAsync(...)}.
+  \item \texttt{void Avatars.Disable()} et \texttt{static string AvatarCacheService.BuildCacheKey(AvatarKind kind, string entityId)}.
+  \item \texttt{interface IAvatarGenerator} : \texttt{AvatarGeneratorResult? Generate(string seed, AvatarKind kind, int sizePx = 64)}.
+\end{itemize}
+
+\subsection*{Exemple}
+\begin{lstlisting}
+facade.Avatars.AvatarReady += (kind, entityId) => RefreshUi();
+facade.EnableAutoAvatars(new JdenticonAvatarGenerator(), dataRoot, sizePx: 64);
+
+string? path = facade.Avatars.GetCachedAvatarPath(AvatarKind.Peer, peerId.Value);
+if (path is null)
+{
+    facade.Avatars.EnsureAvatarInBackground(AvatarKind.Peer, peerId.Value);
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Images de Groupe / Icônes Personnalisées (\texttt{GroupManifest})}
+Les icônes de groupe sont stockées sous forme d'image WebP \texttt{64x64} signée dans \texttt{GroupManifest.IconWebpBase64} ($\le 32\,\mathrm{Ko}$ décodés) et synchronisées via \texttt{RosterSync}. La conversion (image source $\rightarrow$ WebP \texttt{64x64} à l'envoi, WebP $\rightarrow$ JPEG à la réception) est effectuée côté GUI via \texttt{Sdcb.SimdCodecs}.
+
+\subsection*{API}
+\begin{itemize}
+  \item \texttt{UpdateGroupConfigAsync(..., string? newIconWebpBase64 = null, bool clearIcon = false, CancellationToken ct = default)} : réservée à l'admin ; signe et diffuse la nouvelle icône (ou la supprime avec \texttt{clearIcon: true}).
+  \item \texttt{string? GroupManifest.IconWebpBase64} : lue depuis \texttt{gov.CurrentManifest.IconWebpBase64} ; si nulle, l'UI affiche les initiales du groupe en blanc sur une couleur sombre issue de \texttt{SHA256(GroupId)}.
+  \item \texttt{Task<IReadOnlyList<GroupGovernanceState>> LoadSavedGroupsAsync(CancellationToken ct = default)} : charge les groupes du coffre avec leur \texttt{IconWebpBase64}.
+\end{itemize}
+
+\subsection*{Exemple}
+\begin{lstlisting}
+// Cote admin (upload) :
+byte[] srcBytes = File.ReadAllBytes(selectedImagePath);
+byte[] webpBytes = GroupIconCodec.ConvertTo64x64Webp(srcBytes);
+await facade.UpdateGroupConfigAsync(
+    gov, newIconWebpBase64: Convert.ToBase64String(webpBytes));
+
+// Cote pair (reception -> JPEG pour l'UI) :
+if (!string.IsNullOrWhiteSpace(gov.CurrentManifest.IconWebpBase64))
+{
+    byte[] jpgBytes = GroupIconCodec.ConvertWebpToJpeg(
+        Convert.FromBase64String(gov.CurrentManifest.IconWebpBase64));
+    File.WriteAllBytes(localJpgPath, jpgBytes);
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Runtime Maillage \& Transport (Démarrage / Arrêt)}
+Encapsule le démarrage et l'arrêt du transport (\texttt{DaemonMeshTransport} avec repli automatique sur \texttt{IrohEndpointAdapter}), des dépôts SQLite, de \texttt{GroupMeshService} et de \texttt{DirectMessagingService}.
+
+\subsection*{API}
+\begin{itemize}
+  \item \texttt{bool IsMeshOnline}, \texttt{bool IsDaemonConnected}.
+  \item \texttt{IMeshTransport? CurrentTransport}, \texttt{GroupMeshService? MeshService}, \texttt{DirectMessagingService? DmService}.
+  \item \texttt{Task<MeshRuntimeHandle> StartMeshRuntimeAsync(string rootDirectory, Func<IReadOnlyList<GroupGovernanceState>> governedGroupsProvider, Func<GroupId, IReadOnlyDictionary<string, string>>? memberDisplayNamesProvider = null, string alpn = "/whispernet/direct/1", bool forceStandalone = false, Action<NodeId, NodeRole, DateTimeOffset>? onDaemonPeerSeen = null, CancellationToken ct = default)}.
+  \item \texttt{void StopMeshRuntime()} : libère \texttt{DirectMessagingService} et le transport actif.
+\end{itemize}
+
+\subsection*{Exemple}
+\begin{lstlisting}
+MeshRuntimeHandle runtime = await facade.StartMeshRuntimeAsync(
+    rootDirectory: dataRoot,
+    governedGroupsProvider: () => myGroups);
+
+// Attacher les evenements UI sur runtime.MeshService / runtime.DmService
+if (runtime.DmService is not null)
+{
+    runtime.DmService.DirectMessageReceived += rec => { /* afficher DM */ };
+}
+
+// A la fermeture de l'application :
+facade.StopMeshRuntime();
+\end{lstlisting}
+
+\end{document}

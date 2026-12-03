@@ -53,6 +53,24 @@ public static class GroupGovernanceEngine
             return false;
         }
 
+        if (!string.IsNullOrEmpty(manifest.IconWebpBase64))
+        {
+            try
+            {
+                byte[] iconBytes = Convert.FromBase64String(manifest.IconWebpBase64);
+                if (iconBytes.Length > 32_768)
+                {
+                    error = "GroupManifest IconWebpBase64 exceeds the 32 KB maximum size.";
+                    return false;
+                }
+            }
+            catch (FormatException)
+            {
+                error = "Invalid Base64 encoding in GroupManifest IconWebpBase64.";
+                return false;
+            }
+        }
+
         if (!verifySignature(ownerPubKey, manifest.BuildSignableBytes(), ownerSig))
         {
             error = "Invalid owner signature on GroupManifest.";

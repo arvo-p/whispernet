@@ -7,11 +7,12 @@
 ## 1. Par où commencer ? (Pour les collaborateurs)
 
 1. **Lire le Plan d'implémentation** : avant d'écrire du code, consultez le document d'architecture dans [`Rapports/`](Rapports/) :
-   - [`Rapports/Plan_d_implementation_1.0.tex`](Rapports/Plan_d_implementation_1.0.tex) *(ou le PDF compilé `Rapports/Plan_d_implementation_1.0.pdf`)*
-   - Lire la section Introduction
-   - Il détaille aussi le fonctionnement de **HyParView**, de **Plumtree**, leur couplage **Sans-I/O**, ainsi que le rôle des **Raspberry Pi (Points de Meeting 24/24)**. Mais ce n'est pas essentiel de savoir.
-2. **Tester le prototype P2P** : un premier prototype fonctionnel de messagerie de groupe (basé sur `N0.IrohNet`) est disponible dans le répertoire [`Tests/`](Tests/). Consultez [`Tests/README.md`](Tests/README.md) pour lancer la démo automatisée à 3 pairs ou une session interactive `host` / `join`.
-3. **Lire la documentation sur les fonctions façades** : [`Instructions_Fonctions_Façades.txt`](Instructions_Fonctions_Façades.txt) contient l'explication des fonctions qui interfacent la librairie du projet pour plus facilement développer la GUI.
+   - [`Rapports/Plan_d_implementation_1.0.pdf`](Rapports/Plan_d_implementation_1.0.pdf).
+   - Surtout lire l'Introduction, ce n'est pas essentiel de connaître le reste.
+
+2. **Tester le prototype P2P** [`Tests/`](Tests/) pour vérifier que tout est bien configuré. Consultez [`Tests/README.md`](Tests/README.md) pour lancer la démo automatisée à 3 pairs ou une session interactive `host` / `join`.
+
+3. **Lire la documentation sur les fonctions façades** : [`Rapports/Manuel_Façades.pdf`](Rapport/Manuel_Façades.pdf) contient l'explication des fonctions qui interfacent la librairie du projet, ça permet facilement intégrer l'interface graphique au projet. J'espère que le document est suffisamment claire.
 
 ---
 
@@ -58,7 +59,7 @@ La solution suit une architecture en couches séparant le protocole P2P, le rés
 
 ---
 
-## 4. Architecture & explication des modules
+## 4. Explication de l'architecture 
 
 Iroh est la librairie qui garantit la connexion directe de pair-à-pair (ouvre les ports par *hole punching*). Il attribue également à l'utilisateur une identité cryptographique fixe appelée *Endpoint*, qui garantit la confidentialité de la communication entre les pairs et signe les échanges (non-répudiation). Un ticket Iroh est composé de l'*Endpoint* + IP de connexion, donc contrairement à l'*Endpoint*, il varie selon ton réseau.
 
@@ -86,7 +87,6 @@ Donc [`Whispernet.App.Messaging`](src/Whispernet.App.Messaging/) se connecte au 
 </ItemGroup>
 ```
 
-Les fonctions de [`WhispernetClientFacade.cs`](src/Whispernet.App.Messaging/WhispernetClientFacade.cs) sont expliquées dans [`GUI_INTERFACE.txt`](GUI_INTERFACE.txt).
 Il faudrait faire l'application WPF ([`Whispernet.Client.Wpf`](src/Whispernet.Client.Wpf/)), [`Whispernet.Daemon.Windows.Service`](src/Whispernet.Daemon.Windows.Service/) et [`Whispernet.Daemon.Windows.Tray`](src/Whispernet.Daemon.Windows.Tray/) (c'est la petite icône qui s'affiche en bas à droite pour arrêter le démon ou inspecter le trafic en cours).
 
 ---

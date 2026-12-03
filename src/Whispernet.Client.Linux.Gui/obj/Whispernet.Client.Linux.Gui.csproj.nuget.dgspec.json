@@ -1087,13 +1087,13 @@
               "target": "Package",
               "version": "[0.22.1, )"
             },
-            "DiceBear.Core": {
+            "Jdenticon-net": {
               "target": "Package",
-              "version": "[11.1.0, )"
+              "version": "[3.1.2, )"
             },
-            "DiceBear.Styles": {
+            "Sdcb.SimdCodecs": {
               "target": "Package",
-              "version": "[11.1.0, )"
+              "version": "[2.1.0, )"
             }
           },
           "imports": [
