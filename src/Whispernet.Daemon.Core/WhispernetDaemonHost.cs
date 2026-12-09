@@ -219,24 +219,23 @@ public sealed class WhispernetDaemonHost : IAsyncDisposable
 
     public async Task<IReadOnlyList<byte[]>> SubscribeGroupAsync(SubscribeGroupRequest request, CancellationToken ct = default){
         ArgumentNullException.ThrowIfNull(request);
+        List<NodeId> validPeers = request.KnownPeers
+            .Where(peer => peer != SelfId && !string.IsNullOrWhiteSpace(peer.Value))
+            .Distinct()
+            .ToList();
+
         HashSet<NodeId> set = _subscribedGroups.GetOrAdd(request.GroupId, static _ => new HashSet<NodeId>());
-        var validPeers = new List<NodeId>();
         lock (set){
-            foreach (NodeId peer in request.KnownPeers){
-                if (peer != SelfId && !string.IsNullOrWhiteSpace(peer.Value)){
-                    set.Add(peer);
-                    validPeers.Add(peer);
-                }
+            set.Clear();
+            foreach (NodeId peer in validPeers){
+                set.Add(peer);
             }
         }
 
         if (_dmRepo is null)
             return Array.Empty<byte[]>();
 
-        if (validPeers.Count > 0)
-        {
-            await _dmRepo.UpsertDaemonGroupPeersAsync(request.GroupId.Value, validPeers, DateTimeOffset.UtcNow, ct).ConfigureAwait(false);
-        }
+        await _dmRepo.SyncDaemonGroupPeersAsync(request.GroupId.Value, validPeers, DateTimeOffset.UtcNow, ct).ConfigureAwait(false);
 
         return await _dmRepo
             .DrainDaemonGroupPacketsAsync(request.GroupId.Value, DateTimeOffset.UtcNow, ct)

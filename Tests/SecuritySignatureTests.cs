@@ -32,6 +32,7 @@ public static class SecuritySignatureTests
         await RunTestAsync("S.9 Wire Guard > 2 Mio & Pénalité Hashcash sur signature invalide", TestWireGuardAndHashcashPenaltyAsync);
         await RunTestAsync("S.10 Governance Replay (rejeu ancien LamportClock pour débannir)", TestGovernanceRollbackReplayAsync);
         await RunTestAsync("S.11 Daemon Stranger Rejection (stranger ne peut ni relayer ni énumérer)", TestDaemonStrangerGroupRejectionAsync);
+        await RunTestAsync("S.12 Daemon Peer Pruning (SubscribeGroupAsync supprime les pairs bannis en mémoire et SQLite)", TestDaemonPrunesRemovedOrBannedGroupPeersAsync);
 
         Console.WriteLine("\nTOUS LES TESTS DE SÉCURITÉ ONT RÉUSSI : AUCUN CONTOURNEMENT ACCEPTÉ !");
         return 0;
@@ -652,6 +653,61 @@ public static class SecuritySignatureTests
 
             IReadOnlyList<byte[]> buffered = await host.SubscribeGroupAsync(new SubscribeGroupRequest(gid, new[] { legitPeer }));
             Assert(buffered.Count == 0, "Stranger's Chat packet must NOT be buffered in daemon SQLite!");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private static async Task TestDaemonPrunesRemovedOrBannedGroupPeersAsync()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"whispernet_sec_prune_{Guid.NewGuid():N}");
+        try
+        {
+            var gid = new GroupId(new string('e', 64));
+            var legitPeer = new NodeId("legit-member-1");
+            var bannedPeer = new NodeId("banned-member-2");
+
+            await using (var host = new WhispernetDaemonHost(tempRoot))
+            {
+                await host.StartAsync();
+                await host.SubscribeGroupAsync(new SubscribeGroupRequest(gid, new[] { legitPeer, bannedPeer }));
+
+                // Simulate ban: client re-syncs SubscribeGroupAsync without bannedPeer
+                await host.SubscribeGroupAsync(new SubscribeGroupRequest(gid, new[] { legitPeer }));
+
+                IReadOnlyList<ReferredGroupPeer> referrals = host.BuildGroupPeerReferrals(gid, new NodeId("other-member"));
+                Assert(referrals.All(r => r.NodeId != bannedPeer), "Banned peer must be pruned from daemon referrals immediately.");
+
+                byte[] bannedChat = JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+                    GroupWirePacketKind.Chat,
+                    Chat: new DirectChatMessage(gid.Value, bannedPeer, "Banned", "should-be-dropped", DateTimeOffset.UtcNow)));
+                await host.ProcessIncomingRawPayloadAsync(bannedChat);
+
+                IReadOnlyList<byte[]> buffered = await host.SubscribeGroupAsync(new SubscribeGroupRequest(gid, new[] { legitPeer }));
+                Assert(buffered.Count == 0, "Banned peer's Chat packet must be rejected after SubscribeGroupAsync pruning.");
+            }
+
+            // Verify pruning persisted in SQLite across daemon restart
+            await using (var restartedHost = new WhispernetDaemonHost(tempRoot))
+            {
+                await restartedHost.StartAsync();
+                IReadOnlyList<ReferredGroupPeer> referralsAfterRestart =
+                    restartedHost.BuildGroupPeerReferrals(gid, new NodeId("other-member"));
+                Assert(referralsAfterRestart.All(r => r.NodeId != bannedPeer),
+                    "Banned peer must remain pruned in daemon_group_peers SQLite across restart.");
+
+                byte[] bannedChatAfterRestart = JsonSerializer.SerializeToUtf8Bytes(new GroupWirePacket(
+                    GroupWirePacketKind.Chat,
+                    Chat: new DirectChatMessage(gid.Value, bannedPeer, "Banned", "still-dropped", DateTimeOffset.UtcNow)));
+                await restartedHost.ProcessIncomingRawPayloadAsync(bannedChatAfterRestart);
+
+                IReadOnlyList<byte[]> bufferedAfterRestart =
+                    await restartedHost.SubscribeGroupAsync(new SubscribeGroupRequest(gid, new[] { legitPeer }));
+                Assert(bufferedAfterRestart.Count == 0,
+                    "Banned peer must still be rejected after daemon restart.");
+            }
         }
         finally
         {

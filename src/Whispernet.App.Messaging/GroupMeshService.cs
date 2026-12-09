@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using Whispernet.Core;
+using Whispernet.Daemon.Client;
 using Whispernet.Transport.Iroh;
 
 namespace Whispernet.App.Messaging;
@@ -381,6 +382,11 @@ public sealed class GroupMeshService
         RegisterConversation(key, members);
         MarkGroupHotInternal(governanceState.GroupId, alreadyRegistered: true);
 
+        if (_transport is DaemonMeshTransport daemonClient)
+        {
+            _ = SyncDaemonGroupPeersSafeAsync(daemonClient, governanceState.GroupId, members);
+        }
+
         foreach (NodeId bannedPeer in evictedBannedPeers)
         {
             if (_conversations.TryGetValue(key, out NodeState? updatedState))
@@ -391,6 +397,21 @@ public sealed class GroupMeshService
             {
                 _transport.CloseConnection(bannedPeer);
             }
+        }
+    }
+
+    private static async Task SyncDaemonGroupPeersSafeAsync(
+        DaemonMeshTransport daemonClient,
+        GroupId groupId,
+        IEnumerable<NodeId> members)
+    {
+        try
+        {
+            await daemonClient.SubscribeGroupAsync(groupId, members).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Ignore transient daemon IPC errors if daemon is not yet ready or shutting down.
         }
     }
 

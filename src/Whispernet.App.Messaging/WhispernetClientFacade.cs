@@ -198,10 +198,10 @@ public sealed class WhispernetClientFacade
     }
 
     public void AttachRuntime(
-        AccountSession? session,
-        IMeshTransport? transport,
-        GroupMeshService? meshService,
-        DirectMessagingService? dmService)
+        AccountSession? session = null,
+        IMeshTransport? transport = null,
+        GroupMeshService? meshService = null,
+        DirectMessagingService? dmService = null)
     {
         if (_meshService is not null)
         {

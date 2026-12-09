@@ -1,4 +1,5 @@
 deploy/
+rust/
 # .NET build artifacts
 bin/
 obj/

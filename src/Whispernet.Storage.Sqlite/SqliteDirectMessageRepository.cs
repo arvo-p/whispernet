@@ -538,6 +538,49 @@ public sealed class SqliteDirectMessageRepository
         }
     }
 
+    public async Task SyncDaemonGroupPeersAsync(
+        string groupId,
+        IEnumerable<NodeId> peers,
+        DateTimeOffset nowUtc,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(groupId);
+        List<string> peerValues = peers
+            .Select(static p => p.Value)
+            .Where(static v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        await _mutex.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var db = SqliteNativeConnection.Open(_databasePath);
+            db.ExecuteNonQuery("BEGIN IMMEDIATE;");
+            try
+            {
+                db.ExecuteNonQuery($"DELETE FROM daemon_group_peers WHERE group_id = {SqlLiteral(groupId)};");
+                string nowIso = nowUtc.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+                foreach (string peerId in peerValues)
+                {
+                    db.ExecuteNonQuery($"""
+                        INSERT INTO daemon_group_peers (group_id, node_id, last_seen_utc)
+                        VALUES ({SqlLiteral(groupId)}, {SqlLiteral(peerId)}, {SqlLiteral(nowIso)});
+                        """);
+                }
+                db.ExecuteNonQuery("COMMIT;");
+            }
+            catch
+            {
+                try { db.ExecuteNonQuery("ROLLBACK;"); } catch { }
+                throw;
+            }
+        }
+        finally
+        {
+            _mutex.Release();
+        }
+    }
+
     public async Task UpsertDaemonGroupPeersAsync(
         string groupId,
         IEnumerable<NodeId> peers,

@@ -63,7 +63,7 @@ Cette section permet d'instancier la façade avec les services applicatifs locau
 \subsection*{API}
 \begin{itemize}
   \item \texttt{new WhispernetClientFacade(accountService, govService, chatEventService, trustedPeerService)} : instancie la façade.
-  \item \texttt{void AttachRuntime(AccountSession? session, IMeshTransport? transport, GroupMeshService? meshService, DirectMessagingService? dmService)} : lie la session déverrouillée et les services réseau actifs (ou détache avec \texttt{null}).
+  \item \texttt{void AttachRuntime(AccountSession? session = null, IMeshTransport? transport = null, GroupMeshService? meshService = null, DirectMessagingService? dmService = null)} : lie la session déverrouillée et les services réseau actifs. Appeler \texttt{AttachRuntime(null)} (ou \texttt{AttachRuntime(session)}) permet de démarrer sans démon ni transport réseau \textbf{(uniquement pour les tests / le développement local, ne pas utiliser en production)}.
   \item Propriétés : \texttt{CurrentSession} (\texttt{AccountSession?}), \texttt{TrustedPeers} (\texttt{ITrustedPeerDirectory}).
 \end{itemize}
 
@@ -261,7 +261,8 @@ Désactivés par défaut dans \texttt{Whispernet.App.Messaging}, les avatars son
 \subsection*{Exemple}
 \begin{lstlisting}
 facade.Avatars.AvatarReady += (kind, entityId) => RefreshUi();
-facade.EnableAutoAvatars(new JdenticonAvatarGenerator(), dataRoot, sizePx: 64);
+// JdenticonAvatarGenerator est deja fourni dans Whispernet.Client.Wpf (PNG) et Linux.Gui (SVG)
+facade.EnableAutoAvatars(new JdenticonAvatarGenerator(), dataRoot, 64);
 
 string? path = facade.Avatars.GetCachedAvatarPath(AvatarKind.Peer, peerId.Value);
 if (path is null)

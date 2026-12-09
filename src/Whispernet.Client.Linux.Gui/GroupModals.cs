@@ -64,6 +64,7 @@ public sealed partial class WhispernetGuiWindow
         _groupModalMode = GroupModalMode.Closed;
         if (_groupModalOverlay is not null)
             _groupModalOverlay.IsVisible = false;
+        _uiDirty = true;
     }
 
     private void OpenMemberProfileModal( AuthorId memberId, string displayName, MemberStatus status, bool isOnline, NodeId? nodeId, bool canModerate, bool isSelf){
@@ -911,11 +912,12 @@ public sealed partial class WhispernetGuiWindow
                 newJoinPassword: pwdToSet,
                 newChannels: newChannels,
                 newIconWebpBase64: newIconWebpBase64,
-                clearIcon: clearIcon).ConfigureAwait(false);
+                clearIcon: clearIcon);
 
             RegisterGovernedGroup(gov);
             SetStatus($"Updated group config for '{gov.CurrentManifest.Title}' (v{gov.CurrentManifest.Version}).");
             CloseGroupModal();
+            _uiDirty = true;
         }
         catch (Exception ex)
         {
