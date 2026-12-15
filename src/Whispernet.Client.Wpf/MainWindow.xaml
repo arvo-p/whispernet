@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Whispernet" Height="540" Width="860">
     <Grid>
-        <TextBlock Text="Whispernet — Client WPF"
+        <TextBlock Text="Whispernet Client WPF"
                    HorizontalAlignment="Center"
                    VerticalAlignment="Center"
                    FontSize="20" />
