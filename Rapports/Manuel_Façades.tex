@@ -69,7 +69,7 @@ Cette section permet d'instancier la façade avec les services applicatifs locau
 
 \subsection*{Paramètres du constructeur et de \texttt{AttachRuntime}}
 \begin{itemize}
-  \item \texttt{accountService} (\texttt{IAccountService}) : création, chiffrement et déverrouillage des identités locales (ECDSA P-256).
+  \item \texttt{accountService} (\texttt{AccountService}) : création, chiffrement et déverrouillage des identités locales (ECDSA P-256).
   \item \texttt{govService} (\texttt{GroupGovernanceService}) : groupes gouvernés, manifestes signés, invitations et modération.
   \item \texttt{chatEventService} (\texttt{ChatEventService}) : création, signature et vérification des messages dans le DAG causal.
   \item \texttt{trustedPeerService} (\texttt{TrustedpeerService}) : liste des pairs de confiance, demandes et maillage organique.
@@ -78,7 +78,7 @@ Cette section permet d'instancier la façade avec les services applicatifs locau
 
 \subsection*{Exemple}
 \begin{lstlisting}
-IAccountService accountService = new AccountService();
+AccountService accountService = new AccountService();
 var chatEventService = new ChatEventService(accountService);
 var govService = new GroupGovernanceService(accountService);
 var trustedPeerService = new TrustedpeerService(accountService);
