@@ -76,7 +76,12 @@ Cette section permet d'instancier la façade avec les services applicatifs locau
   \item \texttt{session}, \texttt{transport}, \texttt{meshService}, \texttt{dmService} : session active, transport P2P (démon ou Iroh), routeur de groupes et service de DM chiffrés E2EE.
 \end{itemize}
 
-\subsection*{Exemple}
+\subsection*{Exemple — Initialisation et choix du mode d'exécution}
+Les deux modes ci-dessous offrent la \textbf{même persistance complète sur disque} (comptes, coffre chiffré, groupes, DMs et SQLite) et appellent automatiquement \texttt{AttachRuntime} en interne via \texttt{StartMeshRuntimeAsync} :
+\begin{itemize}
+  \item \textbf{Mode autonome sans démon (\texttt{forceStandalone: true})} : Iroh tourne directement dans votre application. Le réseau P2P est actif tant que l'application est ouverte ; à sa fermeture, le nœud passe hors-ligne.
+  \item \textbf{Mode avec démon \texttt{whispernetd} (\texttt{forceStandalone: false}, par défaut — recommandé)} : la façade se connecte au démon en arrière-plan (repli automatique sur Iroh embarqué s'il est absent). Quand l'interface ferme, le démon continue de recevoir et mettre en tampon les messages (\texttt{HybernatingMode}) pour les restituer à la réouverture.
+\end{itemize}
 \begin{lstlisting}
 AccountService accountService = new AccountService();
 var chatEventService = new ChatEventService(accountService);
@@ -90,8 +95,16 @@ facade.NotificationRaised += n => Console.WriteLine($"{n.Title}: {n.Body}");
 facade.ComposerBlockChanged += (blocked, bits) => { /* bloquer/debloquer UI */ };
 
 AccountSession session = await facade.UnlockAccountAsync(authorId, password);
-// Demarrage complet du transport + mesh + DM via la facade :
-await facade.StartMeshRuntimeAsync(dataRoot, () => loadedGroups);
+
+// Mode 1 : Sans demon (Iroh embarque dans l'application, persistance complete)
+MeshRuntimeHandle standaloneRt = await facade.StartMeshRuntimeAsync(
+    dataRoot, () => loadedGroups, forceStandalone: true);
+
+// Mode 2 (recommande) : Avec le demon whispernetd en arriere-plan
+// (repli automatique sur Iroh embarque si le demon n'est pas lance)
+MeshRuntimeHandle daemonRt = await facade.StartMeshRuntimeAsync(
+    dataRoot, () => loadedGroups, forceStandalone: false);
+Console.WriteLine($"Connecte au demon : {daemonRt.IsDaemonConnected}");
 \end{lstlisting}
 
 % ==============================================================================
