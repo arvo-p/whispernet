@@ -13,6 +13,8 @@
     <ProjectReference Include="..\Whispernet.App.Messaging\Whispernet.App.Messaging.csproj" />
     <ProjectReference Include="..\Whispernet.Daemon.Client\Whispernet.Daemon.Client.csproj" />
     <ProjectReference Include="..\Whispernet.Daemon.Contracts\Whispernet.Daemon.Contracts.csproj" />
+    <!-- Historique des messages directs (SqliteDirectMessageRepository) -->
+    <ProjectReference Include="..\Whispernet.Storage.Sqlite\Whispernet.Storage.Sqlite.csproj" />
   </ItemGroup>
 
   <ItemGroup>

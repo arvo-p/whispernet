@@ -1,0 +1,145 @@
+<UserControl x:Class="Whispernet.Client.Wpf.Views.GroupsColumn"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- COLONNE 1 : SÉLECTION DU GROUPE + CRÉER / REJOINDRE -->
+    <Border Background="White" BorderBrush="{StaticResource BorderBrushSoft}"
+            BorderThickness="1" CornerRadius="8" Padding="0,12">
+        <DockPanel>
+            <!-- Bouton « + » : ouvre le panneau créer / rejoindre -->
+            <Grid DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                <Button x:Name="AddGroupButton" Width="48" Height="48" Cursor="Hand"
+                        ToolTip="Créer ou rejoindre un groupe" Click="OnAddGroupClick">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bg" CornerRadius="24" Background="#EEF2FF"
+                                    BorderBrush="{StaticResource AccentBrush}" BorderThickness="1">
+                                <TextBlock Text="+" FontSize="24" FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-3,0,0"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bg" Property="Background" Value="#DBE4FF"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+
+                <Popup x:Name="AddGroupPopup" PlacementTarget="{Binding ElementName=AddGroupButton}"
+                       Placement="Right" HorizontalOffset="12" StaysOpen="False" AllowsTransparency="True">
+                    <Border Width="300" Background="White" BorderBrush="{StaticResource BorderBrushSoft}"
+                            BorderThickness="1" CornerRadius="8" Padding="16" Margin="0,0,8,8">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.18"/>
+                        </Border.Effect>
+                        <StackPanel>
+                            <TextBlock Text="Créer un nouveau groupe" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                            <TextBox x:Name="NewGroupTitleBox" ToolTip="Nom du groupe" Margin="0,0,0,10"/>
+                            <Button x:Name="CreateGroupButton" Content="Créer le groupe"
+                                    Style="{StaticResource PrimaryButton}" Click="OnCreateGroupClick"/>
+
+                            <Separator Background="{StaticResource BorderBrushSoft}" Margin="0,14"/>
+
+                            <TextBlock Text="Rejoindre via un lien d'invitation" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                            <TextBox x:Name="InviteLinkBox" ToolTip="whispernet://invite/..." Margin="0,0,0,10"/>
+                            <Button x:Name="JoinGroupButton" Content="Rejoindre le groupe"
+                                    Style="{StaticResource PrimaryButton}" Click="OnJoinGroupClick"/>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+            </Grid>
+
+            <!-- Bouton « Pairs de confiance » : bascule les colonnes en mode messages directs -->
+            <Grid DockPanel.Dock="Top" Width="52" Height="52" Margin="0,0,0,2">
+                <Button x:Name="TrustedPeersButton" Cursor="Hand" Click="OnTrustedPeersClick"
+                        ToolTip="Pairs de confiance et messages directs">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Ring" Width="52" Height="52" CornerRadius="26" BorderThickness="2"
+                                    BorderBrush="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}">
+                                <Border x:Name="Bg" Width="44" Height="44" CornerRadius="22" Background="#111827">
+                                    <TextBlock Text="✉" FontSize="20" Foreground="White"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bg" Property="Background" Value="{StaticResource AccentBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <!-- Pastille : nombre de demandes reçues en attente -->
+                <Border x:Name="RequestsBadge" Background="{StaticResource ErrorBrush}" CornerRadius="9"
+                        MinWidth="18" Height="18" Padding="4,0" IsHitTestVisible="False"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed">
+                    <TextBlock x:Name="RequestsBadgeText" Text="0" FontSize="11" FontWeight="Bold" Foreground="White"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+            </Grid>
+            <Separator DockPanel.Dock="Top" Background="{StaticResource BorderBrushSoft}" Margin="14,8,14,4"/>
+
+            <Separator DockPanel.Dock="Bottom" Background="{StaticResource BorderBrushSoft}" Margin="14,10,14,0"/>
+
+            <!-- Liste des groupes (pastilles) -->
+            <Grid>
+                <TextBlock x:Name="EmptyHint" Text="Aucun groupe" TextWrapping="Wrap" TextAlignment="Center"
+                           FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="6,8"
+                           VerticalAlignment="Top" Visibility="Collapsed"/>
+
+                <ListBox x:Name="GroupsList" BorderThickness="0" Background="Transparent"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         SelectionChanged="OnGroupsSelectionChanged">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Cursor" Value="Hand"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Grid Margin="0,4" Background="Transparent">
+                                            <Border x:Name="Indicator" Width="4" Height="0" CornerRadius="0,2,2,0"
+                                                    HorizontalAlignment="Left" Background="{StaticResource AccentBrush}"/>
+                                            <Border x:Name="Ring" Width="52" Height="52" CornerRadius="26"
+                                                    BorderThickness="2" BorderBrush="Transparent"
+                                                    HorizontalAlignment="Center">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Indicator" Property="Height" Value="18"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Indicator" Property="Height" Value="36"/>
+                                                <Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Width="44" Height="44" ToolTip="{Binding Title}">
+                                <Border CornerRadius="22" Background="{Binding BadgeBrush}">
+                                    <TextBlock Text="{Binding Initials}" Foreground="White" FontWeight="Bold"
+                                               FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <!-- Icône du groupe (si l'administrateur en a défini une) -->
+                                <Ellipse>
+                                    <Ellipse.Fill>
+                                        <ImageBrush ImageSource="{Binding Icon}" Stretch="UniformToFill"/>
+                                    </Ellipse.Fill>
+                                </Ellipse>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </DockPanel>
+    </Border>
+</UserControl>

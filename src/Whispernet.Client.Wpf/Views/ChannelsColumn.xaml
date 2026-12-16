@@ -1,0 +1,198 @@
+<UserControl x:Class="Whispernet.Client.Wpf.Views.ChannelsColumn"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <UserControl.Resources>
+        <!-- Ligne de liste (salon ou pair) -->
+        <Style x:Key="NavItemStyle" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bg" CornerRadius="6" Padding="10,7" Margin="0,1" Background="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#F1F3F5"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#E7ECFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="Margin" Value="2,10,0,6"/>
+        </Style>
+
+        <Style x:Key="SmallButton" TargetType="Button">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+
+        <Style x:Key="OutlineAccentButton" TargetType="Button">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- COLONNE 2 : SALONS DU GROUPE  —ou—  PAIRS DE CONFIANCE (mode messages directs) -->
+    <Border Background="White" BorderBrush="{StaticResource BorderBrushSoft}"
+            BorderThickness="1" CornerRadius="8" Padding="14,16">
+        <Grid>
+            <!-- ===================== MODE GROUPE ===================== -->
+            <DockPanel x:Name="GroupPanel">
+                <StackPanel DockPanel.Dock="Top" Margin="2,0,2,2">
+                    <TextBlock x:Name="GroupTitleText" Text="Aucun groupe sélectionné" FontSize="16" FontWeight="Bold"
+                               Foreground="#111827" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="GroupSubtitleText" Text="Choisissez ou créez un groupe à gauche."
+                               FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                    <Button x:Name="CopyInviteButton" Content="Copier le lien d'invitation"
+                            Style="{StaticResource OutlineAccentButton}" IsEnabled="False"
+                            Click="OnCopyInviteClick"/>
+                    <!-- Nouveau salon (UpdateGroupConfigAsync : réservé au propriétaire du groupe) -->
+                    <TextBlock Text="Nouveau salon" Style="{StaticResource FieldLabel}" Margin="0,10,0,4"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="NewChannelBox" Grid.Column="0" IsEnabled="False" ToolTip="Nom du salon"
+                                 KeyDown="OnNewChannelKeyDown"/>
+                        <Button x:Name="CreateChannelButton" Grid.Column="2" Content="Créer" Height="34" Padding="12,0"
+                                Style="{StaticResource PrimaryButton}" IsEnabled="False" Click="OnCreateChannelClick"/>
+                    </Grid>
+                </StackPanel>
+
+                <TextBlock DockPanel.Dock="Top" Text="SALONS" Style="{StaticResource SectionTitle}"/>
+
+                <ListBox x:Name="ChannelsList" BorderThickness="0" Background="Transparent"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ItemContainerStyle="{StaticResource NavItemStyle}"
+                         SelectionChanged="OnChannelsSelectionChanged">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding DisplayName}" FontSize="14" Foreground="#374151"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+
+            <!-- ===================== MODE PAIRS DE CONFIANCE ===================== -->
+            <DockPanel x:Name="PeersPanel" Visibility="Collapsed">
+                <StackPanel DockPanel.Dock="Top" Margin="2,0,2,0">
+                    <TextBlock Text="Pairs de confiance" FontSize="16" FontWeight="Bold" Foreground="#111827"/>
+                    <TextBlock x:Name="PeersSubtitleText" Text="Messages directs chiffrés de bout en bout."
+                               FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- Actions : lien de confiance, ajout par lien, restriction des DM -->
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                    <Button x:Name="CopyTrustLinkButton" Content="Copier mon lien de confiance"
+                            Style="{StaticResource OutlineAccentButton}" Click="OnCopyTrustLinkClick"/>
+
+                    <TextBlock Text="Ajouter un pair via son lien" Style="{StaticResource FieldLabel}" Margin="0,10,0,4"/>
+                    <TextBox x:Name="TrustLinkBox" ToolTip="whispernet://trustedpeer/..." Margin="0,0,0,8"/>
+                    <Button x:Name="SendRequestButton" Content="Envoyer la demande"
+                            Style="{StaticResource PrimaryButton}" Height="34" Click="OnSendRequestByLinkClick"/>
+
+                    <CheckBox x:Name="RestrictDmsCheck" Margin="0,12,0,0" FontSize="12"
+                              Foreground="{StaticResource MutedBrush}"
+                              Click="OnRestrictDmsClick">
+                        <TextBlock Text="N'accepter les messages directs que de mes pairs de confiance" TextWrapping="Wrap"/>
+                    </CheckBox>
+                </StackPanel>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <!-- Demandes reçues -->
+                        <StackPanel x:Name="IncomingSection">
+                            <TextBlock x:Name="IncomingTitle" Text="DEMANDES REÇUES" Style="{StaticResource SectionTitle}"/>
+                            <ItemsControl x:Name="IncomingList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#FFF9DB" CornerRadius="6" Padding="10,8" Margin="0,2">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="13"
+                                                           Foreground="#111827" TextTrimming="CharacterEllipsis"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                    <Button Content="Accepter" Style="{StaticResource SmallButton}"
+                                                            Foreground="#2B8A3E" Click="OnAcceptRequestClick"/>
+                                                    <Button Content="Refuser" Style="{StaticResource SmallButton}"
+                                                            Foreground="{StaticResource ErrorBrush}" Margin="6,0,0,0"
+                                                            Click="OnRejectRequestClick"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- Conversations (pairs acceptés) -->
+                        <TextBlock Text="CONVERSATIONS" Style="{StaticResource SectionTitle}"/>
+                        <TextBlock x:Name="NoPeersHint" Text="Aucun pair de confiance. Partagez votre lien ou ajoutez-en un ci-dessous."
+                                   FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="2,0"
+                                   Visibility="Collapsed"/>
+                        <ListBox x:Name="PeersList" BorderThickness="0" Background="Transparent"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                 ItemContainerStyle="{StaticResource NavItemStyle}"
+                                 SelectionChanged="OnPeersSelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DisplayName}" FontSize="14" Foreground="#374151"
+                                               TextTrimming="CharacterEllipsis">
+                                        <TextBlock.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Retirer ce pair de confiance" Click="OnRemovePeerClick"/>
+                                            </ContextMenu>
+                                        </TextBlock.ContextMenu>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <!-- Demandes envoyées -->
+                        <StackPanel x:Name="OutgoingSection">
+                            <TextBlock Text="DEMANDES ENVOYÉES" Style="{StaticResource SectionTitle}"/>
+                            <ItemsControl x:Name="OutgoingList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Margin="10,3" FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                                   TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding DisplayName, Mode=OneWay}"/>
+                                            <Run Text=" · en attente" FontStyle="Italic"/>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </Border>
+</UserControl>
