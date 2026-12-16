@@ -7,16 +7,28 @@
         <ResourceDictionary Source="AuthStyles.xaml"/>
     </Window.Resources>
     <DockPanel>
-        <!-- En-tête : groupe, salon, invitation -->
+        <!-- En-tête : groupe, salon, membres, invitation -->
         <Border DockPanel.Dock="Top" Background="White" Padding="16,12">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="Copier l’invitation" Padding="12,6"
                         VerticalAlignment="Center" Click="OnInviteClick"/>
+                <Button DockPanel.Dock="Right" Content="Membres" Padding="10,6" Margin="0,0,8,0"
+                        VerticalAlignment="Center" Click="OnMembersClick"/>
                 <ComboBox x:Name="ChannelBox" DockPanel.Dock="Right" Width="140" Margin="0,0,10,0"
                           VerticalAlignment="Center" DisplayMemberPath="DisplayName"
                           SelectionChanged="OnChannelChanged"/>
                 <TextBlock x:Name="GroupTitle" FontSize="18" FontWeight="Bold"
                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+        </Border>
+
+        <!-- Barre de recherche dans l'historique -->
+        <Border DockPanel.Dock="Top" Background="#F4F6F9" Padding="16,8,16,4">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Effacer" Padding="10,4" Margin="8,0,0,0"
+                        Click="OnClearSearchClick"/>
+                <TextBox x:Name="SearchBox" Padding="6,4" VerticalContentAlignment="Center"
+                         TextChanged="OnSearchChanged"/>
             </DockPanel>
         </Border>
 
@@ -36,26 +48,35 @@
 
         <!-- Messages -->
         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
-            <ItemsControl x:Name="MessagesList" Margin="16">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border x:Name="Bubble" Background="White" CornerRadius="10" Padding="12,8"
-                                Margin="0,4" MaxWidth="420" HorizontalAlignment="Left">
-                            <StackPanel>
-                                <TextBlock Text="{Binding Header}" FontSize="11"
-                                           Foreground="{StaticResource MutedBrush}"/>
-                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </Border>
-                        <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding IsMine}" Value="True">
-                                <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/>
-                                <Setter TargetName="Bubble" Property="Background" Value="#DCE8FF"/>
-                            </DataTrigger>
-                        </DataTemplate.Triggers>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <Grid Margin="16">
+                <ItemsControl x:Name="MessagesList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border x:Name="Bubble" Background="White" CornerRadius="10" Padding="12,8"
+                                    Margin="0,4" MaxWidth="420" HorizontalAlignment="Left">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Header}" FontSize="11"
+                                               Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsMine}" Value="True">
+                                    <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/>
+                                    <Setter TargetName="Bubble" Property="Background" Value="#DCE8FF"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock x:Name="EmptyStateText"
+                           Text="Aucun message dans ce salon."
+                           Foreground="{StaticResource MutedBrush}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Visibility="Collapsed"/>
+            </Grid>
         </ScrollViewer>
     </DockPanel>
 </Window>

@@ -61,14 +61,16 @@ public partial class MainWindow : Window
         await RefreshGroupsAsync();
     }
 
-<<<<<<< HEAD
+
     private void OnGroupDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (GroupsList.SelectedItem is GroupGovernanceState group)
         {
             _facade.MeshService?.RegisterGroup(group);
             new GroupChatWindow(_chat, group, _session.Profile.AuthorId) { Owner = this }.Show();
-=======
+        }
+    }
+
     private async void OnRefreshGroupsClick(object sender, RoutedEventArgs e)
     {
         await RefreshGroupsAsync();
@@ -88,7 +90,7 @@ public partial class MainWindow : Window
         {
             RuntimeDot.Fill = new SolidColorBrush(Color.FromRgb(217, 119, 6));
             StatusText.Text = "Hors-ligne — coffre local actif";
->>>>>>> 7ad5353601507498a42bca75c292fd20c28d08dc
+
         }
     }
 
@@ -96,11 +98,13 @@ public partial class MainWindow : Window
     {
         try
         {
-<<<<<<< HEAD
+
             var groups = await _facade.LoadSavedGroupsAsync();
             GroupsList.ItemsSource = groups;
             GroupsCountText.Text = groups.Count == 0
-=======
+    ? "Aucun groupe enregistré."
+    : $"{groups.Count} groupe(s) enregistré(s).";
+
             var savedGroups = await _facade.LoadSavedGroupsAsync();
             _groups.Clear();
             _groups.AddRange(savedGroups);
@@ -124,7 +128,7 @@ public partial class MainWindow : Window
             }
 
             GroupsCountText.Text = _groups.Count == 0
->>>>>>> 7ad5353601507498a42bca75c292fd20c28d08dc
+
                 ? "Aucun groupe enregistré dans votre coffre local."
                 : $"{_groups.Count} groupe(s) enregistré(s) dans votre coffre local.";
 
@@ -351,11 +355,8 @@ public partial class MainWindow : Window
         _facade.ComposerBlockChanged -= OnComposerBlockChanged;
         _facade.GroupStateChanged -= OnGroupStateChanged;
 
-<<<<<<< HEAD
         // On arrête le réseau et on verrouille le compte en quittant.
         _chat.Dispose();
-=======
->>>>>>> 7ad5353601507498a42bca75c292fd20c28d08dc
         _facade.StopMeshRuntime();
         _facade.LockAccount();
         _session.Dispose();
