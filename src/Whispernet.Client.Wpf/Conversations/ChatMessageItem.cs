@@ -15,6 +15,11 @@ public sealed class ChatMessageItem : INotifyPropertyChanged
     public required DateTimeOffset SentAt { get; init; }
     public required bool IsOutgoing { get; init; }
 
+    /// <summary>AuthorId de l'auteur (sert à générer son avatar Jdenticon).</summary>
+    public string AuthorIdValue { get; init; } = string.Empty;
+
+    public System.Windows.Media.ImageSource? Avatar => Views.AvatarImages.ForUser(AuthorIdValue);
+
     public string TimeText => SentAt.ToLocalTime().ToString("dd/MM HH:mm");
 
     public string StatusText

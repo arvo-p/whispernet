@@ -4,16 +4,17 @@ using Whispernet.Core;
 namespace Whispernet.Client.Wpf.Services;
 
 /// <summary>
-/// Implémentation de <see cref="IDirectMessageService"/> : lecture, envoi et réception
-/// directement via <see cref="WhispernetClientFacade"/> (et événements de statut/saisie via <c>facade.DmService</c>).
+/// Implémentation de <see cref="IDirectMessageService"/> : envoi via la façade, réception via
+/// facade.DmService, historique lu dans la base SQLite des DM du compte.
 /// </summary>
 public sealed class FacadeDirectMessageService : IDirectMessageService, IDisposable
 {
     private readonly WhispernetClientFacade _facade;
     private readonly AccountSession _session;
     private readonly SynchronizationContext? _ui;
-    private readonly string _dataRoot;
+    private readonly string _dbPath;
     private DirectMessagingService? _dm;
+    private SqliteDirectMessageRepository? _history;
 
     public event Action<DirectMessageRecord>? MessageReceived;
     public event Action<DirectMessageRecord>? MessageQueued;
@@ -25,8 +26,7 @@ public sealed class FacadeDirectMessageService : IDirectMessageService, IDisposa
         _facade = facade;
         _session = session;
         _ui = SynchronizationContext.Current;
-        _dataRoot = dataRoot;
-        _facade.DirectMessageReceived += OnReceived;
+        _dbPath = WhispernetPaths.GetDirectMessagesDbPath(dataRoot, session.Profile.AuthorId);
         AttachToRuntime();
     }
 
@@ -44,6 +44,7 @@ public sealed class FacadeDirectMessageService : IDirectMessageService, IDisposa
         _dm = current;
         if (_dm is null) return;
 
+        _dm.DirectMessageReceived += OnReceived;
         _dm.MessageQueued += OnQueued;
         _dm.MessageStatusChanged += OnStatusChanged;
         _dm.TypingIndicatorReceived += OnTyping;
@@ -51,9 +52,16 @@ public sealed class FacadeDirectMessageService : IDirectMessageService, IDisposa
 
     public async Task<IReadOnlyList<DirectMessageRecord>> LoadThreadAsync(AuthorId peerAuthorId, CancellationToken ct = default)
     {
-        IReadOnlyList<DirectMessageRecord> messages =
-            await _facade.LoadDirectMessagesAsync(peerAuthorId, _dataRoot, ct);
-        return messages
+        if (_history is null)
+        {
+            var repo = new SqliteDirectMessageRepository(_dbPath);
+            await repo.InitializeAsync(ct);
+            _history = repo;
+        }
+
+        IReadOnlyList<DirectMessageRecord> all = await _history.LoadAllMessagesAsync(ct);
+        return all
+            .Where(m => m.PeerAuthorId == peerAuthorId)
             .OrderBy(m => m.SentAtUtc)
             .ToList();
     }
@@ -107,15 +115,12 @@ public sealed class FacadeDirectMessageService : IDirectMessageService, IDisposa
     private void Detach()
     {
         if (_dm is null) return;
+        _dm.DirectMessageReceived -= OnReceived;
         _dm.MessageQueued -= OnQueued;
         _dm.MessageStatusChanged -= OnStatusChanged;
         _dm.TypingIndicatorReceived -= OnTyping;
         _dm = null;
     }
 
-    public void Dispose()
-    {
-        _facade.DirectMessageReceived -= OnReceived;
-        Detach();
-    }
+    public void Dispose() => Detach();
 }

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Whispernet.App.Messaging;
+using Whispernet.Client.Wpf.Services;
 using Whispernet.Core;
 
 namespace Whispernet.Client.Wpf.Views;
@@ -16,6 +17,9 @@ namespace Whispernet.Client.Wpf.Views;
 public partial class GroupsColumn : UserControl
 {
     private WhispernetClientFacade? _facade;
+    private AccountSession? _session;
+    private IGroupAdminService? _admin;
+    private IGroupSyncService? _sync;
     private bool _isRefreshing;
     private bool _isTrustedPeersMode;
 
@@ -61,7 +65,28 @@ public partial class GroupsColumn : UserControl
     private void SetTrustedPeersHighlight(bool on) =>
         TrustedPeersButton.Tag = on ? FindResource("AccentBrush") : Brushes.Transparent;
 
-    public void Initialize(WhispernetClientFacade facade) => _facade = facade;
+    public void Initialize(WhispernetClientFacade facade, AccountSession session, IGroupAdminService admin,
+        IGroupSyncService sync)
+    {
+        _facade = facade;
+        _session = session;
+        _admin = admin;
+        _sync = sync;
+        _sync.PendingJoinsChanged += UpdatePendingJoins;
+        UpdatePendingJoins();
+    }
+
+    /// <summary>Affiche les adhésions envoyées qui attendent l'approbation d'un administrateur.</summary>
+    private void UpdatePendingJoins()
+    {
+        IReadOnlyList<PendingGroupJoin> pending = _sync?.PendingJoins ?? Array.Empty<PendingGroupJoin>();
+        PendingJoinsBadge.Visibility = pending.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PendingJoinsText.Text = $"⏳ {pending.Count}";
+        PendingJoinsBadge.ToolTip = "En attente d'approbation :\n" + string.Join("\n", pending.Select(p => $"• {p.Title}"));
+    }
+
+    /// <summary>Groupes rechargés (pour que l'administration les suive et les inscrive sur le maillage).</summary>
+    public event Action<IReadOnlyList<GroupGovernanceState>>? GroupsLoaded;
 
     /// <summary>Recharge les groupes depuis le coffre local et conserve (ou force) la sélection.</summary>
     public async Task RefreshAsync(GroupId? selectGroupId = null)
@@ -79,8 +104,11 @@ public partial class GroupsColumn : UserControl
                          .Where(g => !g.CurrentManifest.IsTerminated)
                          .OrderBy(g => g.CurrentManifest.Title, StringComparer.CurrentCultureIgnoreCase))
             {
-                Groups.Add(GroupItem.From(group));
+                Groups.Add(GroupItem.From(group,
+                    isOwner: IsOwner(group),
+                    isModerator: _admin?.CanModerate(group) == true));
             }
+            GroupsLoaded?.Invoke(groups);
 
             EmptyHint.Visibility = Groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (selectGroupId is not null) _isTrustedPeersMode = false;
@@ -112,6 +140,74 @@ public partial class GroupsColumn : UserControl
         _isTrustedPeersMode = false;
         SetTrustedPeersHighlight(false);
         GroupSelected?.Invoke(SelectedGroup);
+    }
+
+    private bool IsOwner(GroupGovernanceState group) =>
+        _session is not null && string.Equals(group.CurrentManifest.OwnerPublicKeySpkiBase64,
+            _session.Profile.PublicKeySpkiBase64, StringComparison.Ordinal);
+
+    // ------------------------------------------------------------------ clic droit sur un groupe
+
+    private async void OnEditGroupClick(object sender, RoutedEventArgs e)
+    {
+        if (_facade is null || (sender as FrameworkElement)?.DataContext is not GroupItem item) return;
+        if (!item.IsOwner)
+        {
+            FeedbackRequested?.Invoke("Seul le propriétaire du groupe peut le modifier.", true);
+            return;
+        }
+
+        GroupGovernanceState state = _admin?.Resolve(item.State) ?? item.State;
+        var window = new GroupSettingsWindow(_facade, state) { Owner = Window.GetWindow(this) };
+        if (window.ShowDialog() == true)
+        {
+            LogRequested?.Invoke($"Groupe « {state.CurrentManifest.Title} » mis à jour.");
+            FeedbackRequested?.Invoke(state.CurrentManifest.IsTerminated
+                ? $"Le groupe « {state.CurrentManifest.Title} » a été fermé."
+                : $"Groupe « {state.CurrentManifest.Title} » mis à jour.", false);
+            await RefreshAsync(state.CurrentManifest.IsTerminated ? null : state.GroupId);
+        }
+    }
+
+    private void OnCopyGroupInviteClick(object sender, RoutedEventArgs e)
+    {
+        if (_facade is null || (sender as FrameworkElement)?.DataContext is not GroupItem item) return;
+        try
+        {
+            Clipboard.SetText(_facade.CreateInviteLink(_admin?.Resolve(item.State) ?? item.State));
+            FeedbackRequested?.Invoke("Lien d'invitation copié dans le presse-papiers.", false);
+        }
+        catch (Exception ex)
+        {
+            FeedbackRequested?.Invoke($"Impossible de créer le lien d'invitation : {ex.Message}", true);
+        }
+    }
+
+    private async void OnLeaveGroupClick(object sender, RoutedEventArgs e)
+    {
+        if (_facade is null || (sender as FrameworkElement)?.DataContext is not GroupItem item) return;
+
+        string warning = item.IsOwner
+            ? "\n\nVous êtes le propriétaire : le groupe continuera d'exister pour les autres membres, mais vous ne pourrez plus l'administrer depuis cet appareil."
+            : string.Empty;
+        MessageBoxResult answer = MessageBox.Show(Window.GetWindow(this)!,
+            $"Quitter « {item.Title} » et le retirer de votre coffre local ?{warning}",
+            "Quitter le groupe", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes) return;
+
+        try
+        {
+            _facade.SetGroupCold(item.State.GroupId);
+            _facade.LeaveGroupFromVault(item.State.GroupId);
+            LogRequested?.Invoke($"Groupe « {item.Title} » quitté.");
+            FeedbackRequested?.Invoke($"Vous avez quitté « {item.Title} ».", false);
+            if (SelectedGroup?.GroupId == item.State.GroupId) GroupsList.SelectedItem = null;
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            FeedbackRequested?.Invoke($"Impossible de quitter le groupe : {ex.Message}", true);
+        }
     }
 
     private void OnAddGroupClick(object sender, RoutedEventArgs e)
@@ -165,11 +261,13 @@ public partial class GroupsColumn : UserControl
         JoinGroupButton.IsEnabled = false;
         try
         {
-            await _facade.JoinGroupByLinkAsync(link);
+            if (_sync is not null) await _sync.JoinByLinkAsync(link);
+            else await _facade.JoinGroupByLinkAsync(link);
             InviteLinkBox.Clear();
             AddGroupPopup.IsOpen = false;
             LogRequested?.Invoke("Demande d'adhésion au groupe envoyée.");
-            FeedbackRequested?.Invoke("Demande d'adhésion envoyée au pair bootstrap.", false);
+            FeedbackRequested?.Invoke(
+                "Demande envoyée. Le groupe apparaîtra ici dès qu'un administrateur l'aura approuvée.", false);
             await RefreshAsync();
         }
         catch (Exception ex)
@@ -199,7 +297,15 @@ public sealed class GroupItem
     public required Brush BadgeBrush { get; init; }
     public ImageSource? Icon { get; init; }
 
-    public static GroupItem From(GroupGovernanceState state)
+    /// <summary>Propriétaire : peut modifier le groupe (clic droit).</summary>
+    public bool IsOwner { get; init; }
+
+    /// <summary>Propriétaire ou modérateur.</summary>
+    public bool IsModerator { get; init; }
+
+    public string Tooltip => IsOwner ? $"{Title} (vous êtes propriétaire)" : IsModerator ? $"{Title} (modérateur)" : Title;
+
+    public static GroupItem From(GroupGovernanceState state, bool isOwner = false, bool isModerator = false)
     {
         GroupManifest manifest = state.CurrentManifest;
         string title = string.IsNullOrWhiteSpace(manifest.Title) ? "Groupe" : manifest.Title.Trim();
@@ -214,6 +320,8 @@ public sealed class GroupItem
             Initials = MakeInitials(title),
             BadgeBrush = brush,
             Icon = TryDecodeIcon(manifest.IconWebpBase64),
+            IsOwner = isOwner,
+            IsModerator = isModerator || isOwner,
         };
     }
 

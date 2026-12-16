@@ -74,6 +74,7 @@ public sealed class ChannelConversation : IConversation
         Content = FacadeGroupChatService.GetText(evt),
         SentAt = DateTimeOffset.FromUnixTimeMilliseconds((long)evt.TimestampMs),
         IsOutgoing = evt.GetAuthorId() == _selfId,
+        AuthorIdValue = evt.GetAuthorId().Value,
         StatusText = string.Empty,
     };
 

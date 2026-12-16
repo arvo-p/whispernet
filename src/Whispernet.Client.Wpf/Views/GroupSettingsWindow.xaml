@@ -1,0 +1,89 @@
+<Window x:Class="Whispernet.Client.Wpf.Views.GroupSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Modifier le groupe" Width="440" SizeToContent="Height" MaxHeight="760"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="#F4F6FA">
+
+    <Border Margin="16" Padding="22" Background="White" CornerRadius="10"
+            BorderBrush="#E1E5EC" BorderThickness="1">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="Modifier le groupe" FontSize="20" FontWeight="Bold"/>
+                <TextBlock Text="Les changements sont signés avec votre clé de propriétaire et diffusés à tous les membres."
+                           Margin="0,4,0,4" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12"/>
+
+                <!-- Nom -->
+                <TextBlock Text="Nom du groupe" Style="{StaticResource FieldLabel}"/>
+                <TextBox x:Name="TitleBox"/>
+
+                <!-- Icône -->
+                <TextBlock Text="Icône du groupe" Style="{StaticResource FieldLabel}"/>
+                <StackPanel Orientation="Horizontal">
+                    <Grid Width="56" Height="56">
+                        <Border x:Name="BadgeBorder" CornerRadius="28" Background="#3B5BDB">
+                            <TextBlock x:Name="BadgeText" Foreground="White" FontWeight="Bold" FontSize="18"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Ellipse>
+                            <Ellipse.Fill>
+                                <ImageBrush x:Name="IconBrush" Stretch="UniformToFill"/>
+                            </Ellipse.Fill>
+                        </Ellipse>
+                    </Grid>
+                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                        <Button Content="Choisir une image…" Padding="12,5" Cursor="Hand" Click="OnChooseIconClick"/>
+                        <Button x:Name="RemoveIconButton" Content="Retirer l'icône" Style="{StaticResource LinkButton}"
+                                Margin="0,6,0,0" Click="OnRemoveIconClick"/>
+                    </StackPanel>
+                </StackPanel>
+                <TextBlock Text="L'image est recadrée en carré 64×64 et convertie en WebP (32 Ko max)."
+                           FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+
+                <!-- Mot de passe -->
+                <TextBlock Text="Nouveau mot de passe d'adhésion" Style="{StaticResource FieldLabel}"/>
+                <PasswordBox x:Name="JoinPasswordBox"/>
+                <TextBlock x:Name="PasswordHint" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                           Margin="0,4,0,0" TextWrapping="Wrap"/>
+
+                <!-- Salons -->
+                <TextBlock Text="Salons" Style="{StaticResource FieldLabel}"/>
+                <ItemsControl x:Name="ChannelsList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,2">
+                                <Button DockPanel.Dock="Right" Content="Supprimer" Style="{StaticResource LinkButton}"
+                                        Foreground="{StaticResource ErrorBrush}" Click="OnRemoveChannelClick"/>
+                                <TextBlock Text="{Binding DisplayName}" FontSize="13" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Les nouveaux salons se créent depuis la colonne des salons."
+                           FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
+
+                <TextBlock x:Name="ErrorText" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
+                           Margin="0,12,0,0" Visibility="Collapsed"/>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                    <Button Content="Annuler" Width="100" Height="36" Margin="0,0,10,0" IsCancel="True" Cursor="Hand"/>
+                    <Button x:Name="SaveButton" Content="Enregistrer" Width="130" Style="{StaticResource PrimaryButton}"
+                            IsDefault="True" Click="OnSaveClick"/>
+                </StackPanel>
+
+                <!-- Zone dangereuse -->
+                <Border Margin="0,22,0,0" Padding="12" CornerRadius="6" BorderThickness="1"
+                        BorderBrush="#F1AEB5" Background="#FFF5F5">
+                    <StackPanel>
+                        <TextBlock Text="Zone dangereuse" FontWeight="SemiBold" Foreground="{StaticResource ErrorBrush}"/>
+                        <TextBlock Text="Fermer le groupe est définitif : plus personne ne pourra y écrire ni le rejoindre."
+                                   FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                        <Button x:Name="TerminateButton" Content="Fermer définitivement le groupe" HorizontalAlignment="Left"
+                                Padding="12,5" Cursor="Hand" Foreground="White" Background="{StaticResource ErrorBrush}"
+                                BorderThickness="0" Click="OnTerminateClick"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</Window>
