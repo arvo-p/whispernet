@@ -91,6 +91,11 @@
             <Border Grid.Column="2" Background="White" BorderBrush="{StaticResource BorderBrushSoft}"
                     BorderThickness="1" CornerRadius="8" Padding="20">
                 <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Mes groupes (double-clic pour discuter)"
+                               FontSize="16" FontWeight="Bold" Foreground="#111827"/>
+                    <ListBox x:Name="GroupsList" DockPanel.Dock="Top" Height="140" Margin="0,8,0,16"
+                             DisplayMemberPath="CurrentManifest.Title" MouseDoubleClick="OnGroupDoubleClick"/>
+
                     <TextBlock DockPanel.Dock="Top" Text="Activité récente du nœud"
                                FontSize="16" FontWeight="Bold" Foreground="#111827"/>
                     <TextBlock DockPanel.Dock="Top" Text="Événements de la façade applicative et notifications P2P."

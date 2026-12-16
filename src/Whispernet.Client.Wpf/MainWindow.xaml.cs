@@ -12,12 +12,17 @@ public partial class MainWindow : Window
     private readonly AccountSession _session;
     private readonly ObservableCollection<string> _activityLogs = new();
 
+    private readonly GroupChatStore _chat;
+
     public MainWindow(WhispernetClientFacade facade, AccountSession session)
     {
         _facade = facade;
         _session = session;
 
         InitializeComponent();
+
+        var app = (App)Application.Current;
+        _chat = new GroupChatStore(facade, app.ChatEvents);
 
         Title = $"Whispernet : {session.Profile.Username}";
         WelcomeTitleText.Text = $"Bienvenue, {session.Profile.Username}";
@@ -32,7 +37,24 @@ public partial class MainWindow : Window
 
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await _chat.InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            SetFeedback($"Historique indisponible : {ex.Message}", isError: true);
+        }
         await RefreshGroupsAsync();
+    }
+
+    private void OnGroupDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (GroupsList.SelectedItem is GroupGovernanceState group)
+        {
+            _facade.MeshService?.RegisterGroup(group);
+            new GroupChatWindow(_chat, group, _session.Profile.AuthorId) { Owner = this }.Show();
+        }
     }
 
     private async Task RefreshGroupsAsync()
@@ -40,6 +62,7 @@ public partial class MainWindow : Window
         try
         {
             var groups = await _facade.LoadSavedGroupsAsync();
+            GroupsList.ItemsSource = groups;
             GroupsCountText.Text = groups.Count == 0
                 ? "Aucun groupe enregistré dans votre coffre local."
                 : $"{groups.Count} groupe(s) enregistré(s) dans votre coffre local.";
@@ -142,6 +165,7 @@ public partial class MainWindow : Window
         _facade.NotificationRaised -= OnFacadeNotificationRaised;
 
         // On arrête le réseau et on verrouille le compte en quittant.
+        _chat.Dispose();
         _facade.StopMeshRuntime();
         _facade.LockAccount();
         _session.Dispose();
