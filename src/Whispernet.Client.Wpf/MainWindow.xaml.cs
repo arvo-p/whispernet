@@ -21,12 +21,17 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<string> _activityLogs = new();
     private readonly Dictionary<GroupId, string> _knownTitles = new();
 
+    private readonly GroupChatStore _chat;
+
     public MainWindow(WhispernetClientFacade facade, AccountSession session)
     {
         _facade = facade;
         _session = session;
 
         InitializeComponent();
+
+        var app = (App)Application.Current;
+        _chat = new GroupChatStore(facade, app.ChatEvents);
 
         Title = $"Whispernet : {session.Profile.Username}";
         WelcomeTitleText.Text = $"Bienvenue, {session.Profile.Username}";
@@ -45,9 +50,25 @@ public partial class MainWindow : Window
 
     private async void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
+        try
+        {
+            await _chat.InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            SetFeedback($"Historique indisponible : {ex.Message}", isError: true);
+        }
         await RefreshGroupsAsync();
     }
 
+<<<<<<< HEAD
+    private void OnGroupDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (GroupsList.SelectedItem is GroupGovernanceState group)
+        {
+            _facade.MeshService?.RegisterGroup(group);
+            new GroupChatWindow(_chat, group, _session.Profile.AuthorId) { Owner = this }.Show();
+=======
     private async void OnRefreshGroupsClick(object sender, RoutedEventArgs e)
     {
         await RefreshGroupsAsync();
@@ -67,6 +88,7 @@ public partial class MainWindow : Window
         {
             RuntimeDot.Fill = new SolidColorBrush(Color.FromRgb(217, 119, 6));
             StatusText.Text = "Hors-ligne — coffre local actif";
+>>>>>>> 7ad5353601507498a42bca75c292fd20c28d08dc
         }
     }
 
@@ -74,6 +96,11 @@ public partial class MainWindow : Window
     {
         try
         {
+<<<<<<< HEAD
+            var groups = await _facade.LoadSavedGroupsAsync();
+            GroupsList.ItemsSource = groups;
+            GroupsCountText.Text = groups.Count == 0
+=======
             var savedGroups = await _facade.LoadSavedGroupsAsync();
             _groups.Clear();
             _groups.AddRange(savedGroups);
@@ -97,6 +124,7 @@ public partial class MainWindow : Window
             }
 
             GroupsCountText.Text = _groups.Count == 0
+>>>>>>> 7ad5353601507498a42bca75c292fd20c28d08dc
                 ? "Aucun groupe enregistré dans votre coffre local."
                 : $"{_groups.Count} groupe(s) enregistré(s) dans votre coffre local.";
 
@@ -323,6 +351,11 @@ public partial class MainWindow : Window
         _facade.ComposerBlockChanged -= OnComposerBlockChanged;
         _facade.GroupStateChanged -= OnGroupStateChanged;
 
+<<<<<<< HEAD
+        // On arrête le réseau et on verrouille le compte en quittant.
+        _chat.Dispose();
+=======
+>>>>>>> 7ad5353601507498a42bca75c292fd20c28d08dc
         _facade.StopMeshRuntime();
         _facade.LockAccount();
         _session.Dispose();
