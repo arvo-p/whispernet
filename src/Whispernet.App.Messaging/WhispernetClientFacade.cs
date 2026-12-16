@@ -1,3 +1,4 @@
+using System.Text;
 using Whispernet.Core;
 using Whispernet.Daemon.Client;
 using Whispernet.Transport.Iroh;
@@ -9,6 +10,16 @@ public sealed record MeshRuntimeHandle(
     GroupMeshService MeshService,
     DirectMessagingService? DmService,
     bool IsDaemonConnected);
+
+public sealed record ChannelMessageItem(
+    string EventIdHex,
+    ChannelId ChannelId,
+    AuthorId AuthorId,
+    string AuthorName,
+    string Content,
+    ulong LogicalClock,
+    DateTimeOffset TimestampUtc,
+    ChatEvent RawEvent);
 
 /// <summary>
 /// Developer-trustedPeerly high-level facade bridging UI/collaborator code with Whispernet's
@@ -32,6 +43,7 @@ public sealed class WhispernetClientFacade
     public event Action<WhispernetNotification>? NotificationRaised;
     public event Action<string>? StatusChanged;
     public event Action<bool, int?>? ComposerBlockChanged;
+    public event Action<DirectMessageRecord>? DirectMessageReceived;
 
     /// <summary>
     /// Raised when a group transitions between <see cref="GroupActivityState.Hot"/> and <see cref="GroupActivityState.Cold"/>
@@ -66,6 +78,8 @@ public sealed class WhispernetClientFacade
 
     private SqlitePeerCacheRepository? _peerCacheRepo;
     private SqliteDirectMessageRepository? _dmRepo;
+    private SqliteChatHistoryRepository? _chatHistoryRepo;
+    private string? _dataRootDirectory;
 
     public void EnableAutoAvatars(IAvatarGenerator generator, string cacheDirectory, int sizePx = 64)
     {
@@ -90,12 +104,20 @@ public sealed class WhispernetClientFacade
         ArgumentNullException.ThrowIfNull(governedGroupsProvider);
 
         StopMeshRuntime();
+        _dataRootDirectory = rootDirectory;
 
         if (_peerCacheRepo is null)
         {
             string cacheDbPath = WhispernetPaths.GetPeerCacheDbPath(rootDirectory);
             _peerCacheRepo = new SqlitePeerCacheRepository(cacheDbPath);
             await _peerCacheRepo.InitializeAsync(ct).ConfigureAwait(false);
+        }
+
+        if (_chatHistoryRepo is null)
+        {
+            string chatDbPath = WhispernetPaths.GetChatHistoryDbPath(rootDirectory);
+            _chatHistoryRepo = new SqliteChatHistoryRepository(chatDbPath);
+            await _chatHistoryRepo.InitializeAsync(ct).ConfigureAwait(false);
         }
 
         IMeshTransport? transport = null;
@@ -176,10 +198,15 @@ public sealed class WhispernetClientFacade
             _meshService.GroupStateChanged -= OnMeshGroupStateChanged;
             _meshService.RosterSyncReceived -= OnMeshRosterSyncReceived;
         }
+        if (_dmService is not null)
+        {
+            _dmService.DirectMessageReceived -= OnDirectMessageReceived;
+        }
 
         _dmService?.Dispose();
         _dmService = null;
         _dmRepo = null;
+        _chatHistoryRepo = null;
         _meshService = null;
         _transport?.Dispose();
         _transport = null;
@@ -208,6 +235,10 @@ public sealed class WhispernetClientFacade
             _meshService.GroupStateChanged -= OnMeshGroupStateChanged;
             _meshService.RosterSyncReceived -= OnMeshRosterSyncReceived;
         }
+        if (_dmService is not null)
+        {
+            _dmService.DirectMessageReceived -= OnDirectMessageReceived;
+        }
 
         _session = session;
         _transport = transport;
@@ -219,6 +250,10 @@ public sealed class WhispernetClientFacade
             _meshService.GroupStateChanged += OnMeshGroupStateChanged;
             _meshService.RosterSyncReceived += OnMeshRosterSyncReceived;
         }
+        if (_dmService is not null)
+        {
+            _dmService.DirectMessageReceived += OnDirectMessageReceived;
+        }
 
         if (_session is not null)
         {
@@ -229,6 +264,9 @@ public sealed class WhispernetClientFacade
 
     private void OnMeshGroupStateChanged(GroupId groupId, GroupActivityState state)
         => GroupStateChanged?.Invoke(groupId, state);
+
+    private void OnDirectMessageReceived(DirectMessageRecord record)
+        => DirectMessageReceived?.Invoke(record);
 
     private void OnMeshRosterSyncReceived(GroupRosterSyncPayload payload)
     {
@@ -271,6 +309,11 @@ public sealed class WhispernetClientFacade
         if (_meshService is not null)
         {
             _meshService.GroupStateChanged -= OnMeshGroupStateChanged;
+            _meshService.RosterSyncReceived -= OnMeshRosterSyncReceived;
+        }
+        if (_dmService is not null)
+        {
+            _dmService.DirectMessageReceived -= OnDirectMessageReceived;
         }
         bool wasBlocked = IsComposerBlocked;
         _isHashcashBlocked = false;
@@ -520,8 +563,88 @@ public sealed class WhispernetClientFacade
         }
 
         mesh.SetGroupHot(group.GroupId);
+        if (_chatHistoryRepo is not null)
+        {
+            await _chatHistoryRepo.UpsertEventAsync(evt, session.Profile.Username, ct).ConfigureAwait(false);
+        }
         await mesh.BroadcastChatEventAsync(group.GroupId, evt, ct).ConfigureAwait(false);
         return evt;
+    }
+
+    /// <summary>
+    /// Charge l'historique persisté des messages d'un salon depuis SQLite (<c>chat_history.db</c>),
+    /// trié dans l'ordre causal (<c>LogicalClock</c>, puis <c>TimestampMs</c>, puis <c>EventId</c>).
+    /// </summary>
+    public async Task<IReadOnlyList<ChannelMessageItem>> LoadChannelMessagesAsync(
+        ChannelId channelId,
+        string? rootDirectory = null,
+        CancellationToken ct = default)
+    {
+        SqliteChatHistoryRepository repo = _chatHistoryRepo
+            ?? new SqliteChatHistoryRepository(WhispernetPaths.GetChatHistoryDbPath(rootDirectory ?? _dataRootDirectory));
+
+        if (_chatHistoryRepo is null)
+        {
+            await repo.InitializeAsync(ct).ConfigureAwait(false);
+            _chatHistoryRepo = repo;
+        }
+
+        IReadOnlyList<(ChatEvent Event, string AuthorName)> all = await repo.LoadAllEventsAsync(ct).ConfigureAwait(false);
+        string targetHex = channelId.Value;
+
+        return all
+            .Where(entry =>
+                entry.Event.EffectiveChannelIdHex.Equals(targetHex, StringComparison.OrdinalIgnoreCase) ||
+                entry.Event.RoomIdHex.Equals(targetHex, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(static entry => entry.Event.LogicalClock)
+            .ThenBy(static entry => entry.Event.TimestampMs)
+            .ThenBy(static entry => entry.Event.EventIdHex, StringComparer.Ordinal)
+            .Select(entry => ToChannelMessageItem(entry.Event, entry.AuthorName))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Lit et ordonne les messages d'un salon directement depuis un <see cref="ChatRoomDagState"/> en mémoire.
+    /// </summary>
+    public IReadOnlyList<ChannelMessageItem> GetChannelMessages(
+        ChatRoomDagState channelDag,
+        IReadOnlyDictionary<string, string>? authorDisplayNames = null)
+    {
+        ArgumentNullException.ThrowIfNull(channelDag);
+        return channelDag.EventsById.Values
+            .OrderBy(static evt => evt.LogicalClock)
+            .ThenBy(static evt => evt.TimestampMs)
+            .ThenBy(static evt => evt.EventIdHex, StringComparer.Ordinal)
+            .Select(evt =>
+            {
+                AuthorId authorId = evt.GetAuthorId();
+                string name = authorDisplayNames is not null &&
+                              authorDisplayNames.TryGetValue(authorId.Value, out string? resolved) &&
+                              !string.IsNullOrWhiteSpace(resolved)
+                    ? resolved
+                    : authorId.Value[..Math.Min(8, authorId.Value.Length)];
+                return ToChannelMessageItem(evt, name);
+            })
+            .ToList();
+    }
+
+    private static ChannelMessageItem ToChannelMessageItem(ChatEvent evt, string authorName)
+    {
+        AuthorId authorId = evt.GetAuthorId();
+        string resolvedName = string.IsNullOrWhiteSpace(authorName)
+            ? authorId.Value[..Math.Min(8, authorId.Value.Length)]
+            : authorName;
+        string content = Encoding.UTF8.GetString(evt.Payload);
+        DateTimeOffset ts = DateTimeOffset.FromUnixTimeMilliseconds((long)evt.TimestampMs);
+        return new ChannelMessageItem(
+            EventIdHex: evt.EventIdHex,
+            ChannelId: new ChannelId(evt.EffectiveChannelIdHex),
+            AuthorId: authorId,
+            AuthorName: resolvedName,
+            Content: content,
+            LogicalClock: evt.LogicalClock,
+            TimestampUtc: ts,
+            RawEvent: evt);
     }
 
     public async Task<ModerationAction> ApproveGroupJoinAsync(GroupGovernanceState group, AuthorId requesterId, CancellationToken ct = default)
@@ -688,6 +811,34 @@ public sealed class WhispernetClientFacade
     {
         DirectMessagingService dm = RequireDm();
         return await dm.SendDirectMessageAsync(recipientAuthorId, content, recipientSpkiBase64, recipientNodeId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Charge l'historique persisté des messages directs 1-à-1 depuis SQLite (<c>direct_messages.db</c>),
+    /// optionnellement filtré sur un pair précis (<paramref name="peerAuthorId"/>).
+    /// </summary>
+    public async Task<IReadOnlyList<DirectMessageRecord>> LoadDirectMessagesAsync(
+        AuthorId? peerAuthorId = null,
+        string? rootDirectory = null,
+        CancellationToken ct = default)
+    {
+        AccountSession session = RequireSession();
+        SqliteDirectMessageRepository repo = _dmRepo
+            ?? new SqliteDirectMessageRepository(
+                WhispernetPaths.GetDirectMessagesDbPath(rootDirectory ?? _dataRootDirectory, session.Profile.AuthorId));
+
+        if (_dmRepo is null)
+        {
+            await repo.InitializeAsync(ct).ConfigureAwait(false);
+            _dmRepo = repo;
+        }
+
+        IReadOnlyList<DirectMessageRecord> all = await repo.LoadAllMessagesAsync(ct).ConfigureAwait(false);
+        if (peerAuthorId is AuthorId pid)
+        {
+            return all.Where(m => m.PeerAuthorId == pid).ToList();
+        }
+        return all;
     }
 
     public Task SendTypingIndicatorAsync(AuthorId recipientAuthorId, bool isTyping, CancellationToken ct = default)

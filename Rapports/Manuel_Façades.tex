@@ -142,7 +142,9 @@ Création, chargement, invitations, messages dans le DAG causal, gouvernance et 
   \item \texttt{Task JoinGroupByLinkAsync(string inviteLink, string? joinPassword = null, CancellationToken ct = default)} : analyse un lien d'invitation et envoie une \texttt{JoinApprovalRequest}.
   \item \texttt{Task<GroupManifest> UpdateGroupConfigAsync(GroupGovernanceState group, string? newTitle = null, string? newJoinPassword = null, IReadOnlyList<GroupChannel>? newChannels = null, string? newIconWebpBase64 = null, bool clearIcon = false, CancellationToken ct = default)} : publie une nouvelle version signée du manifeste (titre, mot de passe, salons, icône).
   \item \texttt{Task<GroupManifest> TerminateGroupAsync(GroupGovernanceState group, CancellationToken ct = default)} : termine définitivement un groupe.
-  \item \texttt{Task<ChatEvent> SendChannelMessageAsync(GroupGovernanceState group, ChannelId channelId, ChatRoomDagState channelDag, string messageText, CancellationToken ct = default)} : signe un \texttt{ChatEvent} dans le DAG causal et le diffuse.
+  \item \texttt{Task<ChatEvent> SendChannelMessageAsync(GroupGovernanceState group, ChannelId channelId, ChatRoomDagState channelDag, string messageText, CancellationToken ct = default)} : signe un \texttt{ChatEvent} dans le DAG causal, le persiste dans \texttt{chat\_history.db} et le diffuse.
+  \item \texttt{Task<IReadOnlyList<ChannelMessageItem>> LoadChannelMessagesAsync(ChannelId channelId, string? rootDirectory = null, CancellationToken ct = default)} : charge l'historique persisté d'un salon depuis SQLite (\texttt{chat\_history.db}), trié dans l'ordre causal.
+  \item \texttt{IReadOnlyList<ChannelMessageItem> GetChannelMessages(ChatRoomDagState channelDag, IReadOnlyDictionary<string, string>? authorDisplayNames = null)} : lit et ordonne les messages directement depuis un \texttt{ChatRoomDagState} en mémoire.
   \item \texttt{Task<ModerationAction> ApproveGroupJoinAsync(GroupGovernanceState group, AuthorId requesterId, CancellationToken ct = default)} : admet un utilisateur en attente.
   \item \texttt{bool IgnoreGroupJoin(GroupId groupId, AuthorId requesterId)} : ignore une demande d'adhésion locale.
   \item \texttt{IReadOnlyDictionary<AuthorId, string> GetModerators(GroupGovernanceState group)} : retourne les modérateurs actifs (\texttt{AuthorId -> SPKI Base64}).
@@ -164,6 +166,10 @@ if (facade.IsCurrentUserModerator(gov))
 
 ChannelId chId = gov.CurrentManifest.GetEffectiveChannels()[0].ChannelId;
 await facade.SendChannelMessageAsync(gov, chId, roomDag, "Bonjour a tous !");
+
+// Lire l'historique du salon (depuis SQLite ou depuis le DAG en memoire) :
+IReadOnlyList<ChannelMessageItem> history = await facade.LoadChannelMessagesAsync(chId);
+IReadOnlyList<ChannelMessageItem> liveMsgs = facade.GetChannelMessages(roomDag);
 \end{lstlisting}
 
 % ==============================================================================
@@ -179,7 +185,10 @@ Gestion des demandes d'amitié/confiance et envoi de messages 1-à-1 chiffrés d
   \item \texttt{Task<TrustedPeerEntry> RejectTrustedPeerRequestAsync(AuthorId peerAuthorId, CancellationToken ct = default)} : rejette une demande.
   \item \texttt{Task RemoveTrustedPeerAsync(AuthorId peerAuthorId, CancellationToken ct = default)} : supprime un pair de confiance.
   \item \texttt{Task SetRestrictDmsToTrustedPeersAsync(bool restrictToTrustedPeers, CancellationToken ct = default)} : restreint ou non les DM aux pairs de confiance.
+  \item \texttt{facade.TrustedPeers} (\texttt{ITrustedPeerDirectory}) : \texttt{GetAcceptedTrustedPeers()}, \texttt{GetIncomingRequests()}, \texttt{GetOutgoingRequests()}, \texttt{IsTrustedPeer(authorId)}, événements \texttt{TrustedPeersChanged} et \texttt{TrustedPeerRequestsChanged}.
   \item \texttt{Task<DirectMessageRecord> SendDirectMessageAsync(AuthorId recipientAuthorId, string content, string? recipientSpkiBase64 = null, NodeId? recipientNodeId = null, CancellationToken ct = default)} : envoie un DM E2EE (ou le met en file DTN si hors ligne).
+  \item \texttt{Task<IReadOnlyList<DirectMessageRecord>> LoadDirectMessagesAsync(AuthorId? peerAuthorId = null, string? rootDirectory = null, CancellationToken ct = default)} : charge l'historique persisté des DM depuis SQLite (\texttt{direct\_messages.db}), pour tous les pairs ou pour un pair précis.
+  \item \texttt{event Action<DirectMessageRecord>? DirectMessageReceived} : déclenché en temps réel à la réception d'un nouveau DM déchiffré.
   \item \texttt{Task SendTypingIndicatorAsync(AuthorId recipientAuthorId, bool isTyping, CancellationToken ct = default)} : envoie l'indicateur de saisie.
 \end{itemize}
 
@@ -187,6 +196,12 @@ Gestion des demandes d'amitié/confiance et envoi de messages 1-à-1 chiffrés d
 \begin{lstlisting}
 string myTrustLink = facade.CreateTrustedPeerLink();
 await facade.AcceptTrustedPeerRequestAsync(peerId);
+
+// Lister les amis sauvegardes et charger les DM d'un ami :
+IReadOnlyList<TrustedPeerEntry> friends = facade.TrustedPeers.GetAcceptedTrustedPeers();
+IReadOnlyList<DirectMessageRecord> dmHistory = await facade.LoadDirectMessagesAsync(peerId);
+facade.DirectMessageReceived += incoming => Console.WriteLine(incoming.Content);
+
 DirectMessageRecord dm = await facade.SendDirectMessageAsync(peerId, "Salut !");
 // dm.Status vaut Delivered, QueuedViaRelay ou WaitingForPeer
 \end{lstlisting}

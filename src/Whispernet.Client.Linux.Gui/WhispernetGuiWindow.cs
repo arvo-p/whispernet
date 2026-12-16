@@ -357,7 +357,7 @@ public sealed partial class WhispernetGuiWindow
         _refreshTimer.Start();
 
         var window = new Window()
-            .Title("Whispernet — P2P Encrypted Mesh & Causal DAG")
+            .Title("Whispernet")
             .Resizable(1320, 820)
             .Background(ColServerRail)
             .Content(_rootScreenHost);
