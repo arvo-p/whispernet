@@ -10,3 +10,16 @@
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/refint/Whispernet.Core.dll
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/Whispernet.Core.pdb
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/ref/Whispernet.Core.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\bin\Debug\net10.0\Whispernet.Core.deps.json
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\bin\Debug\net10.0\Whispernet.Core.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\bin\Debug\net10.0\Whispernet.Core.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.AssemblyInfoInputs.cache
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.AssemblyInfo.cs
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.csproj.CoreCompileInputs.cache
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.sourcelink.json
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\obj\Debug\net10.0\refint\Whispernet.Core.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\obj\Debug\net10.0\ref\Whispernet.Core.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Core\obj\Debug\net10.0\Whispern.9BBB20AA.Up2Date

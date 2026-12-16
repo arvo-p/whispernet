@@ -14,3 +14,19 @@
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/refint/Whispernet.Daemon.Contracts.dll
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/Whispernet.Daemon.Contracts.pdb
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/Debug/net10.0/ref/Whispernet.Daemon.Contracts.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\bin\Debug\net10.0\Whispernet.Daemon.Contracts.deps.json
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\bin\Debug\net10.0\Whispernet.Daemon.Contracts.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\bin\Debug\net10.0\Whispernet.Daemon.Contracts.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\bin\Debug\net10.0\Whispernet.Core.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\bin\Debug\net10.0\Whispernet.Core.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\Whispernet.Daemon.Contracts.csproj.AssemblyReference.cache
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\Whispernet.Daemon.Contracts.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\Whispernet.Daemon.Contracts.AssemblyInfoInputs.cache
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\Whispernet.Daemon.Contracts.AssemblyInfo.cs
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\Whispernet.Daemon.Contracts.csproj.CoreCompileInputs.cache
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\Whispernet.Daemon.Contracts.sourcelink.json
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\Whispern.09D95CA9.Up2Date
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\Whispernet.Daemon.Contracts.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\refint\Whispernet.Daemon.Contracts.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\Whispernet.Daemon.Contracts.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.Daemon.Contracts\obj\Debug\net10.0\ref\Whispernet.Daemon.Contracts.dll

@@ -26,3 +26,31 @@
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.App.Messaging/bin/Debug/net10.0/Whispernet.Daemon.Contracts.pdb
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.App.Messaging/bin/Debug/net10.0/Whispernet.Storage.Sqlite.dll
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.App.Messaging/bin/Debug/net10.0/Whispernet.Storage.Sqlite.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\runtimes\linux-x64\native\libiroh_bindgen.so
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\runtimes\win-x64\native\iroh_bindgen.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.App.Messaging.deps.json
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.App.Messaging.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.App.Messaging.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\N0.IrohNet.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.Core.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.Daemon.Client.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.Daemon.Contracts.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.Storage.Sqlite.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.Transport.Iroh.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.Core.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.Storage.Sqlite.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.Transport.Iroh.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.Daemon.Client.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\Whispernet.Daemon.Contracts.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\bin\Debug\net10.0\N0.IrohNet.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\Whispernet.App.Messaging.csproj.AssemblyReference.cache
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\Whispernet.App.Messaging.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\Whispernet.App.Messaging.AssemblyInfoInputs.cache
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\Whispernet.App.Messaging.AssemblyInfo.cs
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\Whispernet.App.Messaging.csproj.CoreCompileInputs.cache
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\Whispernet.App.Messaging.sourcelink.json
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\Whispern.E83BD7DF.Up2Date
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\Whispernet.App.Messaging.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\refint\Whispernet.App.Messaging.dll
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\Whispernet.App.Messaging.pdb
+C:\Users\yvonk\Desktop\Projet de Groupe\src\Whispernet.App.Messaging\obj\Debug\net10.0\ref\Whispernet.App.Messaging.dll
