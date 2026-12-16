@@ -22,6 +22,8 @@ public partial class MainWindow : Window
     private readonly FacadeTrustedPeerService _trustedPeers;
     private readonly FacadeDirectMessageService _directMessages;
     private readonly FacadeGroupChatService _groupChat;
+    private readonly FacadeGroupAdminService _groupAdmin;
+    private readonly MeshRuntimeWiring _wiring;
     private readonly ObservableCollection<string> _activityLogs = new();
     private readonly HashSet<AuthorId> _knownIncomingRequests = new();
     private readonly DispatcherTimer _presenceTimer = new() { Interval = TimeSpan.FromSeconds(60) };
@@ -38,16 +40,23 @@ public partial class MainWindow : Window
         Title = $"Whispernet : {session.Profile.Username}";
         WelcomeTitleText.Text = $"Bienvenue, {session.Profile.Username}";
 
+        // Câblage réseau manquant dans la façade : réception des paquets, synchro des groupes, pairs de confiance.
+        var app = (App)Application.Current;
+        _wiring = new MeshRuntimeWiring(facade, app.Accounts, app.Governance, app.TrustedPeerService, session);
+        _wiring.LogEmitted += AddLog;
+        _wiring.GroupUpdated += OnGroupUpdatedFromNetwork;
+
         // Services (interfaces dans le dossier Services)
         _trustedPeers = new FacadeTrustedPeerService(facade);
         _directMessages = new FacadeDirectMessageService(facade, session, WhispernetPaths.GetDataDirectory());
+        _groupAdmin = new FacadeGroupAdminService(facade, ((App)Application.Current).Governance, session);
         _groupChat = new FacadeGroupChatService(
             facade, ((App)Application.Current).ChatEvents, session, WhispernetPaths.GetDataDirectory());
 
         // Initialisation des colonnes
-        GroupsColumn.Initialize(facade);
+        GroupsColumn.Initialize(facade, session, _groupAdmin, _wiring);
         ChannelsColumn.Initialize(facade, _trustedPeers);
-        MembersColumn.Initialize(session, _trustedPeers, _directMessages);
+        MembersColumn.Initialize(session, _trustedPeers, _directMessages, _groupAdmin);
         ChatColumn.SetActivitySource(_activityLogs);
         ChatColumn.SetComposerBlocked(facade.IsComposerBlocked, facade.ActiveHashcashDifficultyBits);
 
@@ -68,6 +77,13 @@ public partial class MainWindow : Window
         MembersColumn.LogRequested += AddLog;
         ChatColumn.FeedbackRequested += SetFeedback;
 
+        // Administration des groupes : suivi des groupes, demandes d'adhésion, changements de membres
+        GroupsColumn.GroupsLoaded += _groupAdmin.TrackGroups;
+        MembersColumn.MembershipChanged += OnMembershipChanged;
+        _groupAdmin.JoinRequestReceived += OnJoinRequestReceived;
+        _groupAdmin.MemberAutoAdmitted += OnMemberAutoAdmitted;
+        _groupAdmin.LogEmitted += AddLog;
+
         // Événements réseau
         _facade.StatusChanged += OnFacadeStatusChanged;
         _facade.NotificationRaised += OnFacadeNotificationRaised;
@@ -85,6 +101,7 @@ public partial class MainWindow : Window
         GroupsColumn.SetPendingRequestCount(_knownIncomingRequests.Count);
 
         AddLog("Session ouverte avec succès.");
+        _wiring.AttachToRuntime();
         if (!_groupChat.IsAvailable) AddLog("Réseau non démarré : messages de salon et directs indisponibles.");
         Loaded += OnWindowLoaded;
     }
@@ -128,7 +145,7 @@ public partial class MainWindow : Window
         _openChannel = null;
         ChatColumn.SetConversation(peer is null
             ? null
-            : new DirectConversation(peer, _directMessages, _session.Profile.Username));
+            : new DirectConversation(peer, _directMessages, _session.Profile.Username, _session.Profile.AuthorId));
         MembersColumn.SetDirectPeer(peer);
     }
 
@@ -170,6 +187,40 @@ public partial class MainWindow : Window
         {
             AddLog($"Notification de message impossible : {ex.Message}");
         }
+    }
+
+    private async void OnGroupUpdatedFromNetwork(GroupId groupId, bool joined)
+    {
+        if (joined)
+        {
+            // On vient d'être admis : le groupe apparaît et s'ouvre.
+            await GroupsColumn.RefreshAsync(groupId);
+            GroupGovernanceState? group = GroupsColumn.SelectedGroup;
+            if (group is not null)
+                SetFeedback($"Vous avez été admis dans « {group.CurrentManifest.Title} ».", isError: false);
+        }
+        else if (GroupsColumn.SelectedGroup?.GroupId == groupId)
+        {
+            await GroupsColumn.RefreshAsync(groupId); // membres / salons mis à jour
+        }
+    }
+
+    private async void OnMembershipChanged(GroupId groupId)
+    {
+        // Les membres ont changé (admission, modérateur) : on recharge depuis le coffre.
+        if (GroupsColumn.SelectedGroup?.GroupId == groupId) await GroupsColumn.RefreshAsync(groupId);
+    }
+
+    private void OnJoinRequestReceived(GroupGovernanceState group, JoinApprovalRequest request)
+    {
+        _facade.NotifyGroupJoinRequest(group.GroupId, group.CurrentManifest.Title,
+            request.RequesterAuthorId, request.RequesterUsername);
+    }
+
+    private async void OnMemberAutoAdmitted(GroupGovernanceState group, JoinApprovalRequest request)
+    {
+        AddLog($"{request.RequesterUsername} a rejoint « {group.CurrentManifest.Title} » (invitation pré-approuvée).");
+        if (GroupsColumn.SelectedGroup?.GroupId == group.GroupId) await GroupsColumn.RefreshAsync(group.GroupId);
     }
 
     private void OnGroupHeadMessageReceived(GroupId groupId, ChannelId channelId, ChatEvent evt)
@@ -224,6 +275,8 @@ public partial class MainWindow : Window
             // Si le runtime a été (re)démarré, on se rebranche sur le nouveau service de DM.
             _directMessages.AttachToRuntime();
             _groupChat.AttachToRuntime();
+            _wiring.AttachToRuntime();
+            _groupAdmin.AttachToRuntime();
         });
     }
 
@@ -249,10 +302,17 @@ public partial class MainWindow : Window
         _trustedPeers.Changed -= OnTrustedPeersChanged;
         _directMessages.MessageReceived -= OnDirectMessageReceived;
         _groupChat.HeadMessageReceived -= OnGroupHeadMessageReceived;
+        _groupAdmin.JoinRequestReceived -= OnJoinRequestReceived;
+        _groupAdmin.MemberAutoAdmitted -= OnMemberAutoAdmitted;
+        _groupAdmin.LogEmitted -= AddLog;
 
         ChatColumn.SetConversation(null);
         _directMessages.Dispose();
         _groupChat.Dispose();
+        _groupAdmin.Dispose();
+        _wiring.GroupUpdated -= OnGroupUpdatedFromNetwork;
+        _wiring.LogEmitted -= AddLog;
+        _wiring.Dispose();
         _trustedPeers.Dispose();
 
         // On arrête le réseau et on verrouille le compte en quittant.

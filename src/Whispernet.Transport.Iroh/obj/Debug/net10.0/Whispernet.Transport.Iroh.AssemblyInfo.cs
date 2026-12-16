@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Whispernet.Transport.Iroh")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+246be28b241fdabd2395315f4772bad320ddfb20")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+2417a8ad1855d48c0ff76d0eacb46c9b91dcba06")]
 [assembly: System.Reflection.AssemblyProductAttribute("Whispernet.Transport.Iroh")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Whispernet.Transport.Iroh")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

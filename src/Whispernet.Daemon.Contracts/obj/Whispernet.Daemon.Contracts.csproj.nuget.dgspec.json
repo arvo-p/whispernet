@@ -1,29 +1,36 @@
 {
   "format": 1,
   "restore": {
-    "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj": {}
+    "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Daemon.Contracts\\Whispernet.Daemon.Contracts.csproj": {}
   },
   "projects": {
-    "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/Whispernet.Core.csproj": {
+    "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Core\\Whispernet.Core.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/Whispernet.Core.csproj",
+        "projectUniqueName": "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Core\\Whispernet.Core.csproj",
         "projectName": "Whispernet.Core",
-        "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/Whispernet.Core.csproj",
-        "packagesPath": "/home/arvo/.nuget/packages/",
-        "outputPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/",
+        "projectPath": "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Core\\Whispernet.Core.csproj",
+        "packagesPath": "C:\\Users\\HP\\.nuget\\packages\\",
+        "outputPath": "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Core\\obj\\",
         "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
         "configFilePaths": [
-          "/home/arvo/.nuget/NuGet/NuGet.Config"
+          "C:\\Users\\HP\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
           "https://api.nuget.org/v3/index.json": {}
         },
         "frameworks": {
           "net10.0": {
+            "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {}
           }
@@ -38,10 +45,11 @@
           "auditLevel": "low",
           "auditMode": "all"
         },
-        "SdkAnalysisLevel": "10.0.100"
+        "SdkAnalysisLevel": "10.0.400"
       },
       "frameworks": {
         "net10.0": {
+          "framework": "net10.0",
           "targetAlias": "net10.0",
           "imports": [
             "net461",
@@ -54,18 +62,12 @@
           ],
           "assetTargetFallback": true,
           "warn": true,
-          "downloadDependencies": [
-            {
-              "name": "Microsoft.AspNetCore.App.Ref",
-              "version": "[10.0.14, 10.0.14]"
-            }
-          ],
           "frameworkReferences": {
             "Microsoft.NETCore.App": {
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/10.0.114/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.405/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",
@@ -343,30 +345,37 @@
         }
       }
     },
-    "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj": {
+    "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Daemon.Contracts\\Whispernet.Daemon.Contracts.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj",
+        "projectUniqueName": "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Daemon.Contracts\\Whispernet.Daemon.Contracts.csproj",
         "projectName": "Whispernet.Daemon.Contracts",
-        "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/Whispernet.Daemon.Contracts.csproj",
-        "packagesPath": "/home/arvo/.nuget/packages/",
-        "outputPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Daemon.Contracts/obj/",
+        "projectPath": "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Daemon.Contracts\\Whispernet.Daemon.Contracts.csproj",
+        "packagesPath": "C:\\Users\\HP\\.nuget\\packages\\",
+        "outputPath": "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Daemon.Contracts\\obj\\",
         "projectStyle": "PackageReference",
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
         "configFilePaths": [
-          "/home/arvo/.nuget/NuGet/NuGet.Config"
+          "C:\\Users\\HP\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
         ],
         "originalTargetFrameworks": [
           "net10.0"
         ],
         "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
           "https://api.nuget.org/v3/index.json": {}
         },
         "frameworks": {
           "net10.0": {
+            "framework": "net10.0",
             "targetAlias": "net10.0",
             "projectReferences": {
-              "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/Whispernet.Core.csproj": {
-                "projectPath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/Whispernet.Core.csproj"
+              "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Core\\Whispernet.Core.csproj": {
+                "projectPath": "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.Core\\Whispernet.Core.csproj"
               }
             }
           }
@@ -381,10 +390,11 @@
           "auditLevel": "low",
           "auditMode": "all"
         },
-        "SdkAnalysisLevel": "10.0.100"
+        "SdkAnalysisLevel": "10.0.400"
       },
       "frameworks": {
         "net10.0": {
+          "framework": "net10.0",
           "targetAlias": "net10.0",
           "imports": [
             "net461",
@@ -397,18 +407,12 @@
           ],
           "assetTargetFallback": true,
           "warn": true,
-          "downloadDependencies": [
-            {
-              "name": "Microsoft.AspNetCore.App.Ref",
-              "version": "[10.0.14, 10.0.14]"
-            }
-          ],
           "frameworkReferences": {
             "Microsoft.NETCore.App": {
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "/usr/share/dotnet/sdk/10.0.114/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.405/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",

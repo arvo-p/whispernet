@@ -1,11 +1,10 @@
 {
   "version": 2,
-  "dgSpecHash": "vjQU5O9Nm4Y=",
+  "dgSpecHash": "NQ/uv10pz+k=",
   "success": true,
-  "projectFilePath": "/home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.App.Messaging/Whispernet.App.Messaging.csproj",
+  "projectFilePath": "D:\\projet_programmation_C#_B3Q1\\whisperent\\whispernet\\src\\Whispernet.App.Messaging\\Whispernet.App.Messaging.csproj",
   "expectedPackageFiles": [
-    "/home/arvo/.nuget/packages/tmds.dbus.protocol/0.95.2/tmds.dbus.protocol.0.95.2.nupkg.sha512",
-    "/home/arvo/.nuget/packages/microsoft.aspnetcore.app.ref/10.0.14/microsoft.aspnetcore.app.ref.10.0.14.nupkg.sha512"
+    "C:\\Users\\HP\\.nuget\\packages\\tmds.dbus.protocol\\0.95.2\\tmds.dbus.protocol.0.95.2.nupkg.sha512"
   ],
   "logs": []
 }

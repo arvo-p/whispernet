@@ -47,6 +47,17 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
+                            <DockPanel x:Name="Row" HorizontalAlignment="Left" LastChildFill="True">
+                            <!-- Avatar Jdenticon de l'auteur -->
+                            <Grid x:Name="AvatarBox" DockPanel.Dock="Left" Width="30" Height="30" Margin="0,2,8,0"
+                                  VerticalAlignment="Top">
+                                <Ellipse Fill="#E9ECEF"/>
+                                <Ellipse>
+                                    <Ellipse.Fill>
+                                        <ImageBrush ImageSource="{Binding Avatar}" Stretch="UniformToFill"/>
+                                    </Ellipse.Fill>
+                                </Ellipse>
+                            </Grid>
                             <Border x:Name="Bubble" MaxWidth="460" HorizontalAlignment="Left"
                                     Background="White" BorderBrush="#E9ECEF" BorderThickness="1"
                                     CornerRadius="10" Padding="12,8">
@@ -65,8 +76,12 @@
                                                Visibility="{Binding IsOutgoing, Converter={StaticResource BoolToVis}}"/>
                                 </StackPanel>
                             </Border>
+                            </DockPanel>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsOutgoing}" Value="True">
+                                    <Setter TargetName="Row" Property="HorizontalAlignment" Value="Right"/>
+                                    <Setter TargetName="AvatarBox" Property="DockPanel.Dock" Value="Right"/>
+                                    <Setter TargetName="AvatarBox" Property="Margin" Value="8,2,0,0"/>
                                     <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/>
                                     <Setter TargetName="Bubble" Property="Background" Value="#E7ECFF"/>
                                     <Setter TargetName="Bubble" Property="BorderBrush" Value="#D0D9FF"/>

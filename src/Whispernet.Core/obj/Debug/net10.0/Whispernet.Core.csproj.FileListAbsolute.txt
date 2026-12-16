@@ -10,3 +10,15 @@
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/refint/Whispernet.Core.dll
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/Whispernet.Core.pdb
 /home/arvo/Documents/Projects/P2P/Whispernet/src/Whispernet.Core/obj/Debug/net10.0/ref/Whispernet.Core.dll
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\bin\Debug\net10.0\Whispernet.Core.deps.json
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\bin\Debug\net10.0\Whispernet.Core.dll
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\bin\Debug\net10.0\Whispernet.Core.pdb
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.GeneratedMSBuildEditorConfig.editorconfig
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.AssemblyInfoInputs.cache
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.AssemblyInfo.cs
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.csproj.CoreCompileInputs.cache
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.sourcelink.json
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.dll
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\obj\Debug\net10.0\refint\Whispernet.Core.dll
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\obj\Debug\net10.0\Whispernet.Core.pdb
+D:\projet_programmation_C#_B3Q1\whisperent\whispernet\src\Whispernet.Core\obj\Debug\net10.0\ref\Whispernet.Core.dll

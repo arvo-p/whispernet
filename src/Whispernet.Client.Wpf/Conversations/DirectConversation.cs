@@ -9,13 +9,15 @@ public sealed class DirectConversation : IConversation
     private readonly TrustedPeerEntry _peer;
     private readonly IDirectMessageService _dm;
     private readonly string _selfName;
+    private readonly AuthorId _selfId;
 
     public event Action<ChatMessageItem>? MessageAdded;
     public event Action<string, string>? MessageStatusChanged;
     public event Action<string?>? TypingTextChanged;
 
-    public DirectConversation(TrustedPeerEntry peer, IDirectMessageService dm, string selfName)
+    public DirectConversation(TrustedPeerEntry peer, IDirectMessageService dm, string selfName, AuthorId selfId)
     {
+        _selfId = selfId;
         _peer = peer;
         _dm = dm;
         _selfName = selfName;
@@ -78,6 +80,7 @@ public sealed class DirectConversation : IConversation
         Content = m.Content,
         SentAt = m.SentAtUtc,
         IsOutgoing = m.IsOutgoing,
+        AuthorIdValue = (m.IsOutgoing ? _selfId : m.PeerAuthorId).Value,
         StatusText = m.IsOutgoing ? StatusText(m.Status) : string.Empty,
     };
 

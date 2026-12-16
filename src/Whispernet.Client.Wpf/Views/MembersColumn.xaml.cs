@@ -1,8 +1,6 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Whispernet.App.Messaging;
 using Whispernet.Client.Wpf.Services;
 using Whispernet.Core;
@@ -21,11 +19,10 @@ public partial class MembersColumn : UserControl
     private static readonly Brush OnlineBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x2B, 0x8A, 0x3E)));
     private static readonly Brush UnknownBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xAD, 0xB5, 0xBD)));
 
-    private readonly JdenticonAvatarGenerator _avatarGenerator = new();
-    private readonly Dictionary<AuthorId, ImageSource?> _avatarCache = new();
     private AccountSession? _session;
     private ITrustedPeerService? _trustedPeers;
     private IDirectMessageService? _dm;
+    private IGroupAdminService? _admin;
 
     // Dernier affichage, pour pouvoir rafraîchir quand les pairs de confiance changent.
     private GroupGovernanceState? _group;
@@ -35,17 +32,26 @@ public partial class MembersColumn : UserControl
     public event Action<string, bool>? FeedbackRequested;
     public event Action<string>? LogRequested;
 
+    /// <summary>Un membre a été admis : la liste des groupes doit être rechargée.</summary>
+    public event Action<GroupId>? MembershipChanged;
+
     public MembersColumn()
     {
         InitializeComponent();
     }
 
-    public void Initialize(AccountSession session, ITrustedPeerService trustedPeers, IDirectMessageService dm)
+    public void Initialize(AccountSession session, ITrustedPeerService trustedPeers, IDirectMessageService dm,
+        IGroupAdminService admin)
     {
         _session = session;
         _trustedPeers = trustedPeers;
         _dm = dm;
+        _admin = admin;
         _trustedPeers.Changed += Refresh;
+        _admin.PendingRequestsChanged += groupId =>
+        {
+            if (!_isDirectMode && _group?.GroupId == groupId) RefreshJoinRequests();
+        };
     }
 
     /// <summary>Rafraîchit l'affichage courant (statuts de confiance, présence).</summary>
@@ -62,6 +68,7 @@ public partial class MembersColumn : UserControl
         _isDirectMode = false;
         _group = group;
         HeaderText.Text = "Membres";
+        RefreshJoinRequests();
 
         if (group is null)
         {
@@ -108,6 +115,10 @@ public partial class MembersColumn : UserControl
             spki = modSpki;
         NodeId? node = group.KnownAuthorNodes.TryGetValue(id, out NodeId n) ? n : action?.TargetLastKnownNodeId;
 
+        bool isOwnerView = _admin?.IsOwner(group) == true;
+        bool isMod = group.ActiveModerators.ContainsKey(id);
+        bool isGroupOwner = !string.IsNullOrWhiteSpace(spki) && spki == group.CurrentManifest.OwnerPublicKeySpkiBase64;
+
         TrustedPeerStatus trust = isSelf || _trustedPeers is null ? TrustedPeerStatus.None : _trustedPeers.GetStatus(id);
         (bool online, string presence) = Presence(id, isSelf);
 
@@ -116,7 +127,8 @@ public partial class MembersColumn : UserControl
         if (trust == TrustedPeerStatus.Accepted) tags.Add("Pair de confiance");
         else if (trust == TrustedPeerStatus.PendingOutgoing) tags.Add("Demande envoyée");
         else if (trust == TrustedPeerStatus.PendingIncoming) tags.Add("Vous a envoyé une demande");
-        if (group.ActiveModerators.ContainsKey(id)) tags.Add("Modérateur");
+        if (isGroupOwner) tags.Add("Propriétaire");
+        else if (isMod) tags.Add("Modérateur");
         if (group.GetMemberStatus(id) == MemberStatus.Silenced) tags.Add("Réduit au silence");
 
         return new MemberItem
@@ -131,6 +143,9 @@ public partial class MembersColumn : UserControl
             Avatar = GetAvatar(id),
             PublicKeySpkiBase64 = spki,
             LastKnownNodeId = node,
+            CanPromote = isOwnerView && !isSelf && !isMod && !string.IsNullOrWhiteSpace(spki)
+                         && group.GetMemberStatus(id) == MemberStatus.Admitted,
+            CanDemote = isOwnerView && !isSelf && isMod && !isGroupOwner,
             CanSendTrustRequest = !isSelf && !string.IsNullOrWhiteSpace(spki)
                                   && trust is TrustedPeerStatus.None or TrustedPeerStatus.Rejected or TrustedPeerStatus.Removed,
         };
@@ -144,6 +159,7 @@ public partial class MembersColumn : UserControl
         _isDirectMode = true;
         _directPeer = peer;
         HeaderText.Text = "Participants";
+        JoinRequestsSection.Visibility = Visibility.Collapsed;
 
         if (peer is null || _session is null)
         {
@@ -186,6 +202,65 @@ public partial class MembersColumn : UserControl
         MembersList.ItemsSource = items;
     }
 
+    // ------------------------------------------------------------------ admin : demandes d'adhésion
+
+    private void RefreshJoinRequests()
+    {
+        if (_group is null || _admin is null || !_admin.CanModerate(_group))
+        {
+            JoinRequestsSection.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var requests = _admin.GetPendingRequests(_group.GroupId)
+            .Select(r => new JoinRequestItem
+            {
+                RequesterId = r.RequesterAuthorId,
+                DisplayName = string.IsNullOrWhiteSpace(r.RequesterUsername) ? ShortId(r.RequesterAuthorId) : r.RequesterUsername,
+                RequesterAuthorIdText = r.RequesterAuthorId.Value,
+                Avatar = GetAvatar(r.RequesterAuthorId),
+                Details = $"Demandé le {r.RequestedAtUtc.ToLocalTime():dd/MM à HH:mm}"
+                          + (_group.CurrentManifest.IsPasswordProtected ? " · mot de passe vérifié" : string.Empty),
+            })
+            .ToList();
+
+        JoinRequestsSection.Visibility = Visibility.Visible;
+        JoinRequestsTitle.Text = requests.Count == 0 ? "DEMANDES D'ADHÉSION" : $"DEMANDES D'ADHÉSION ({requests.Count})";
+        NoJoinRequestsText.Visibility = requests.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        JoinRequestsList.ItemsSource = requests;
+    }
+
+    private async void OnApproveJoinClick(object sender, RoutedEventArgs e)
+    {
+        if (_admin is null || _group is null || (sender as FrameworkElement)?.DataContext is not JoinRequestItem request) return;
+        GroupGovernanceState group = _group;
+        if (sender is Button button) button.IsEnabled = false;
+
+        try
+        {
+            await _admin.ApproveAsync(group, request.RequesterId);
+            LogRequested?.Invoke($"{request.DisplayName} admis dans « {group.CurrentManifest.Title} ».");
+            FeedbackRequested?.Invoke($"{request.DisplayName} est maintenant membre du groupe.", false);
+            MembershipChanged?.Invoke(group.GroupId);
+        }
+        catch (Exception ex)
+        {
+            if (sender is Button b) b.IsEnabled = true;
+            FeedbackRequested?.Invoke($"Impossible d'approuver {request.DisplayName} : {ex.Message}", true);
+        }
+        RefreshJoinRequests();
+    }
+
+    private void OnRefuseJoinClick(object sender, RoutedEventArgs e)
+    {
+        if (_admin is null || _group is null || (sender as FrameworkElement)?.DataContext is not JoinRequestItem request) return;
+
+        _admin.Refuse(_group.GroupId, request.RequesterId);
+        LogRequested?.Invoke($"Demande d'adhésion de {request.DisplayName} refusée.");
+        FeedbackRequested?.Invoke($"Demande de {request.DisplayName} refusée.", false);
+        RefreshJoinRequests();
+    }
+
     // ------------------------------------------------------------------ actions
 
     private async void OnAddTrustedPeerClick(object sender, RoutedEventArgs e)
@@ -204,6 +279,39 @@ public partial class MembersColumn : UserControl
         catch (Exception ex)
         {
             FeedbackRequested?.Invoke($"Impossible d'envoyer la demande : {ex.Message}", true);
+        }
+    }
+
+    private async void OnPromoteClick(object sender, RoutedEventArgs e)
+    {
+        if (_admin is null || _group is null || (sender as FrameworkElement)?.DataContext is not MemberItem member) return;
+        if (string.IsNullOrWhiteSpace(member.PublicKeySpkiBase64)) return;
+        try
+        {
+            await _admin.PromoteModeratorAsync(_group, member.AuthorId, member.PublicKeySpkiBase64, member.LastKnownNodeId);
+            LogRequested?.Invoke($"{member.DisplayName} nommé modérateur.");
+            FeedbackRequested?.Invoke($"{member.DisplayName} est maintenant modérateur.", false);
+            MembershipChanged?.Invoke(_group.GroupId);
+        }
+        catch (Exception ex)
+        {
+            FeedbackRequested?.Invoke($"Impossible de nommer {member.DisplayName} modérateur : {ex.Message}", true);
+        }
+    }
+
+    private async void OnDemoteClick(object sender, RoutedEventArgs e)
+    {
+        if (_admin is null || _group is null || (sender as FrameworkElement)?.DataContext is not MemberItem member) return;
+        try
+        {
+            await _admin.DemoteModeratorAsync(_group, member.AuthorId, member.LastKnownNodeId);
+            LogRequested?.Invoke($"{member.DisplayName} n'est plus modérateur.");
+            FeedbackRequested?.Invoke($"{member.DisplayName} n'est plus modérateur.", false);
+            MembershipChanged?.Invoke(_group.GroupId);
+        }
+        catch (Exception ex)
+        {
+            FeedbackRequested?.Invoke($"Impossible de retirer le rôle de {member.DisplayName} : {ex.Message}", true);
         }
     }
 
@@ -232,34 +340,7 @@ public partial class MembersColumn : UserControl
                 : $"vu le {lastSeen.Value.ToLocalTime():dd/MM}");
     }
 
-    private ImageSource? GetAvatar(AuthorId id)
-    {
-        if (_avatarCache.TryGetValue(id, out ImageSource? cached)) return cached;
-
-        ImageSource? image = null;
-        try
-        {
-            AvatarGeneratorResult? result = _avatarGenerator.Generate(id.Value, AvatarKind.Peer, 64);
-            if (result is not null)
-            {
-                var bitmap = new BitmapImage();
-                using var stream = new MemoryStream(result.Bytes);
-                bitmap.BeginInit();
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.StreamSource = stream;
-                bitmap.EndInit();
-                bitmap.Freeze();
-                image = bitmap;
-            }
-        }
-        catch
-        {
-            // Pas d'avatar : on garde le cercle gris.
-        }
-
-        _avatarCache[id] = image;
-        return image;
-    }
+    private static ImageSource? GetAvatar(AuthorId id) => AvatarImages.ForUser(id);
 
     private static string ShortId(AuthorId id) =>
         id.Value.Length > 10 ? $"{id.Value[..10]}…" : id.Value;
@@ -284,4 +365,15 @@ public sealed class MemberItem
     public string? PublicKeySpkiBase64 { get; init; }
     public NodeId? LastKnownNodeId { get; init; }
     public bool CanSendTrustRequest { get; init; }
+    public bool CanPromote { get; init; }
+    public bool CanDemote { get; init; }
+}
+
+public sealed class JoinRequestItem
+{
+    public required AuthorId RequesterId { get; init; }
+    public required string DisplayName { get; init; }
+    public required string RequesterAuthorIdText { get; init; }
+    public required string Details { get; init; }
+    public ImageSource? Avatar { get; init; }
 }

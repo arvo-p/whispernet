@@ -2,6 +2,10 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </UserControl.Resources>
+
     <!-- COLONNE 1 : SÉLECTION DU GROUPE + CRÉER / REJOINDRE -->
     <Border Background="White" BorderBrush="{StaticResource BorderBrushSoft}"
             BorderThickness="1" CornerRadius="8" Padding="0,12">
@@ -82,6 +86,11 @@
             </Grid>
             <Separator DockPanel.Dock="Top" Background="{StaticResource BorderBrushSoft}" Margin="14,8,14,4"/>
 
+            <!-- Adhésions envoyées en attente d'approbation -->
+            <Border x:Name="PendingJoinsBadge" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="8,8,8,0"
+                    Background="#FFF3BF" CornerRadius="10" Padding="4,2" HorizontalAlignment="Center">
+                <TextBlock x:Name="PendingJoinsText" FontSize="11" Foreground="#8A6100"/>
+            </Border>
             <Separator DockPanel.Dock="Bottom" Background="{StaticResource BorderBrushSoft}" Margin="14,10,14,0"/>
 
             <!-- Liste des groupes (pastilles) -->
@@ -124,7 +133,16 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid Width="44" Height="44" ToolTip="{Binding Title}">
+                            <Grid Width="44" Height="44" ToolTip="{Binding Tooltip}" Background="Transparent">
+                                <Grid.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Modifier le groupe…" FontWeight="SemiBold" Click="OnEditGroupClick"
+                                                  Visibility="{Binding IsOwner, Converter={StaticResource BoolToVis}}"/>
+                                        <MenuItem Header="Copier le lien d'invitation" Click="OnCopyGroupInviteClick"/>
+                                        <Separator/>
+                                        <MenuItem Header="Quitter le groupe" Click="OnLeaveGroupClick"/>
+                                    </ContextMenu>
+                                </Grid.ContextMenu>
                                 <Border CornerRadius="22" Background="{Binding BadgeBrush}">
                                     <TextBlock Text="{Binding Initials}" Foreground="White" FontWeight="Bold"
                                                FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
