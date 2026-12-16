@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Whispernet.App.Messaging;
+using Whispernet.Client.Wpf.amis;
 using Whispernet.Core;
 
 namespace Whispernet.Client.Wpf;
@@ -28,6 +29,7 @@ public partial class MainWindow : Window
 
         InitializeComponent();
 
+        FriendsPanel.Initialize(_facade);
         Title = $"Whispernet : {session.Profile.Username}";
         WelcomeTitleText.Text = $"Bienvenue, {session.Profile.Username}";
         SavedGroupsListBox.ItemsSource = _groupItems;
