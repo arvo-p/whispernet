@@ -11,16 +11,18 @@ public sealed class FacadeGroupChatService : IGroupChatService, IDisposable
     private readonly ChatEventService _chatEvents;
     private readonly AccountSession _session;
     private readonly SynchronizationContext? _ui;
+    private readonly string _dataRoot;
     private readonly string _historyDbPath;
     private readonly object _gate = new();
 
     // Un DAG par salon, indexé par l'id hex du salon.
     private readonly Dictionary<string, ChatRoomDagState> _dags = new(StringComparer.OrdinalIgnoreCase);
+    // Salons déjà hydratés depuis la façade (LoadChannelMessagesAsync).
+    private readonly HashSet<string> _hydratedChannels = new(StringComparer.OrdinalIgnoreCase);
     // Nom d'auteur enregistré avec chaque événement (id hex -> nom).
     private readonly Dictionary<string, string> _storedNames = new(StringComparer.OrdinalIgnoreCase);
 
     private SqliteChatHistoryRepository? _history;
-    private Task? _hydrateTask;
     private GroupMeshService? _mesh;
 
     public event Action<GroupId, ChannelId, IReadOnlyList<ChatEvent>>? MessagesAdded;
@@ -33,6 +35,7 @@ public sealed class FacadeGroupChatService : IGroupChatService, IDisposable
         _chatEvents = chatEvents;
         _session = session;
         _ui = SynchronizationContext.Current;
+        _dataRoot = dataRoot;
         _historyDbPath = WhispernetPaths.GetChatHistoryDbPath(dataRoot);
         AttachToRuntime();
     }
@@ -54,7 +57,7 @@ public sealed class FacadeGroupChatService : IGroupChatService, IDisposable
 
     public async Task<IReadOnlyList<ChatEvent>> OpenChannelAsync(GroupGovernanceState group, ChannelId channelId, CancellationToken ct = default)
     {
-        await EnsureHydratedAsync(ct);
+        await EnsureChannelHydratedAsync(channelId, ct);
         ChatRoomDagState dag = GetDag(channelId);
 
         GroupMeshService? mesh = _mesh;
@@ -70,7 +73,7 @@ public sealed class FacadeGroupChatService : IGroupChatService, IDisposable
             }
         }
 
-        lock (_gate) return dag.SortedHistory.ToList();
+        lock (_gate) return _facade.GetChannelMessages(dag).Select(static m => m.RawEvent).ToList();
     }
 
     public async Task<ChatEvent> SendAsync(GroupGovernanceState group, ChannelId channelId, string text, CancellationToken ct = default)
@@ -78,14 +81,13 @@ public sealed class FacadeGroupChatService : IGroupChatService, IDisposable
         if (!IsAvailable)
             throw new InvalidOperationException("Le réseau n'est pas démarré : impossible d'envoyer un message.");
 
-        await EnsureHydratedAsync(ct);
+        await EnsureChannelHydratedAsync(channelId, ct);
         ChatRoomDagState dag = GetDag(channelId);
 
         if (_mesh is { } mesh && !mesh.TryGetGroupGovernanceState(group.GroupId, out _)) mesh.RegisterGroup(group);
 
-        ChatEvent evt = await _facade.SendChannelMessageAsync(group, channelId, dag, text, ct);
-        await SaveAsync(evt, _session.Profile.Username);
-        return evt;
+        // SendChannelMessageAsync persiste déjà l'événement dans chat_history.db via la façade.
+        return await _facade.SendChannelMessageAsync(group, channelId, dag, text, ct);
     }
 
     public string GetAuthorName(GroupGovernanceState group, ChatEvent evt)
@@ -108,8 +110,8 @@ public sealed class FacadeGroupChatService : IGroupChatService, IDisposable
     {
         try
         {
-            await EnsureHydratedAsync(CancellationToken.None);
             ChannelId channelId = batch.ChannelId ?? ChannelId.DefaultGeneralFor(batch.GroupId);
+            await EnsureChannelHydratedAsync(channelId, CancellationToken.None);
 
             List<ChatEvent> added;
             ChatEvent? head = null;
@@ -159,41 +161,51 @@ public sealed class FacadeGroupChatService : IGroupChatService, IDisposable
 
     // ------------------------------------------------------------------ historique
 
-    private Task EnsureHydratedAsync(CancellationToken ct)
+    private async Task EnsureChannelHydratedAsync(ChannelId channelId, CancellationToken ct)
     {
-        lock (_gate) return _hydrateTask ??= HydrateAsync(ct);
-    }
+        lock (_gate)
+        {
+            if (_hydratedChannels.Contains(channelId.Value)) return;
+        }
 
-    private async Task HydrateAsync(CancellationToken ct)
-    {
         try
         {
-            var repo = new SqliteChatHistoryRepository(_historyDbPath);
-            await repo.InitializeAsync(ct);
-            _history = repo;
+            IReadOnlyList<ChannelMessageItem> persisted =
+                await _facade.LoadChannelMessagesAsync(channelId, _dataRoot, ct);
 
-            IReadOnlyList<(ChatEvent Event, string AuthorName)> all = await repo.LoadAllEventsAsync(ct);
             lock (_gate)
             {
-                foreach (var group in all.GroupBy(x => x.Event.EffectiveChannelIdHex, StringComparer.OrdinalIgnoreCase))
+                if (_hydratedChannels.Contains(channelId.Value)) return;
+                ChatRoomDagState dag = GetDagUnsafe(channelId);
+                _chatEvents.TryIngestBatch(dag, persisted.Select(static m => m.RawEvent), out _);
+                foreach (ChannelMessageItem item in persisted)
                 {
-                    ChatRoomDagState dag = GetDagUnsafe(new ChannelId(group.Key));
-                    _chatEvents.TryIngestBatch(dag, group.Select(x => x.Event), out _);
-                    foreach (var (evt, name) in group)
-                        if (!string.IsNullOrWhiteSpace(name)) _storedNames[evt.EventIdHex] = name;
+                    if (!string.IsNullOrWhiteSpace(item.AuthorName))
+                    {
+                        _storedNames[item.EventIdHex] = item.AuthorName;
+                    }
                 }
+                _hydratedChannels.Add(channelId.Value);
             }
         }
         catch
         {
-            // Pas d'historique lisible : on démarre avec des salons vides.
+            // Pas d'historique lisible : on démarre avec un salon vide.
         }
     }
 
     private async Task SaveAsync(ChatEvent evt, string authorName)
     {
-        if (_history is null) return;
-        try { await _history.UpsertEventAsync(evt, authorName); }
+        try
+        {
+            if (_history is null)
+            {
+                var repo = new SqliteChatHistoryRepository(_historyDbPath);
+                await repo.InitializeAsync();
+                _history = repo;
+            }
+            await _history.UpsertEventAsync(evt, authorName);
+        }
         catch { /* l'historique local est best-effort */ }
     }
 

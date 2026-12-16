@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Whispernet.Daemon.Client")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7ad5353601507498a42bca75c292fd20c28d08dc")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+bb69a07cd646896941a28c8c918d6a8778d6a75e")]
 [assembly: System.Reflection.AssemblyProductAttribute("Whispernet.Daemon.Client")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Whispernet.Daemon.Client")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

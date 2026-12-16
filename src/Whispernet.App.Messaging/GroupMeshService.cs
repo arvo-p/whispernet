@@ -1032,12 +1032,15 @@ public sealed class GroupMeshService
             cachedLookup.TryGetValue(memberId, out CachedPeerEntry? cachedEntry);
             try
             {
+                using var peerTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                peerTimeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+
                 await _transport.SendUniAsync(
                     target: memberId,
                     payload: payload,
                     cachedTicket: cachedEntry?.EndpointTicket,
                     allowDhtLookup: true,
-                    ct: ct).ConfigureAwait(false);
+                    ct: peerTimeoutCts.Token).ConfigureAwait(false);
 
                 results[memberId] = true;
 

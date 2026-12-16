@@ -21,6 +21,7 @@ public partial class ChatColumn : UserControl
     private IConversation? _conversation;
     private int _loadVersion;
     private bool _isSending;
+    private CancellationTokenSource? _sendCts;
     private bool _isHashcashBlocked;
     private int? _hashcashBits;
     private bool _typingSent;
@@ -48,6 +49,7 @@ public partial class ChatColumn : UserControl
     public async void SetConversation(IConversation? conversation)
     {
         StopTyping();
+        CancelPendingSend();
         if (_conversation is not null)
         {
             _conversation.MessageAdded -= OnMessageAdded;
@@ -174,19 +176,37 @@ public partial class ChatColumn : UserControl
 
     private void OnSendClick(object sender, RoutedEventArgs e) => _ = SendAsync();
 
+    private void CancelPendingSend()
+    {
+        CancellationTokenSource? previous = _sendCts;
+        _sendCts = null;
+        _isSending = false;
+        if (previous is not null)
+        {
+            try { previous.Cancel(); } catch { }
+            previous.Dispose();
+        }
+    }
+
     private async Task SendAsync()
     {
         IConversation? conversation = _conversation;
         string text = ComposerBox.Text.Trim();
         if (conversation is null || !conversation.CanSend || text.Length == 0 || _isSending) return;
 
+        var sendCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        _sendCts = sendCts;
         _isSending = true;
         UpdateComposerState();
         try
         {
-            await conversation.SendAsync(text);
+            await conversation.SendAsync(text, sendCts.Token);
             if (ReferenceEquals(conversation, _conversation)) ComposerBox.Clear();
             StopTyping();
+        }
+        catch (OperationCanceledException) when (sendCts.IsCancellationRequested && ReferenceEquals(_sendCts, sendCts))
+        {
+            FeedbackRequested?.Invoke("Envoi expiré (délai réseau dépassé) : le message local reste disponible.", true);
         }
         catch (Exception ex)
         {
@@ -194,9 +214,14 @@ public partial class ChatColumn : UserControl
         }
         finally
         {
-            _isSending = false;
-            UpdateComposerState();
-            if (ComposerBox.IsEnabled) ComposerBox.Focus();
+            if (ReferenceEquals(_sendCts, sendCts))
+            {
+                _sendCts = null;
+                _isSending = false;
+                UpdateComposerState();
+                if (ComposerBox.IsEnabled) ComposerBox.Focus();
+            }
+            sendCts.Dispose();
         }
     }
 
