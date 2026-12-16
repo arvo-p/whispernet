@@ -1,0 +1,39 @@
+<Window x:Class="Whispernet.Client.Wpf.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Whispernet : Connexion" Width="400" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
+        Background="#F4F6FA" FocusManager.FocusedElement="{Binding ElementName=UsernameBox}">
+
+    <Border Margin="24" Padding="28" Background="White" CornerRadius="10"
+            BorderBrush="#E1E5EC" BorderThickness="1">
+        <StackPanel>
+            <TextBlock Text="Se connecter" FontSize="24" FontWeight="Bold"/>
+            <TextBlock Text="Entrez votre nom d'utilisateur et votre mot de passe."
+                       Margin="0,4,0,8" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+
+            <TextBlock Text="Nom d'utilisateur" Style="{StaticResource FieldLabel}"/>
+            <TextBox x:Name="UsernameBox"/>
+
+            <TextBlock Text="Mot de passe" Style="{StaticResource FieldLabel}"/>
+            <Grid>
+                <PasswordBox x:Name="PasswordBox"/>
+                <TextBox x:Name="PasswordVisibleBox"/>
+            </Grid>
+            <CheckBox x:Name="ShowPasswordCheck" Content="Afficher le mot de passe" Margin="0,8,0,0"
+                      Checked="ShowPasswordCheck_Changed" Unchecked="ShowPasswordCheck_Changed"/>
+
+            <TextBlock x:Name="ErrorText" Foreground="{StaticResource ErrorBrush}"
+                       TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed"/>
+
+            <Button x:Name="LoginButton" Content="Se connecter" Style="{StaticResource PrimaryButton}"
+                    Margin="0,18,0,0" IsDefault="True" Click="LoginButton_Click"/>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,16,0,0">
+                <TextBlock Text="Pas encore de compte ? " Foreground="{StaticResource MutedBrush}"/>
+                <Button Content="Créer un nouveau compte" Style="{StaticResource LinkButton}"
+                        Click="CreateAccountLink_Click"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>
